@@ -21,6 +21,7 @@ import { buildBowl, type BowlBuild } from './generator/bowl';
 import { buildPitch, type PitchBuild } from './generator/pitch';
 import { buildRoof, type RoofBuild } from './generator/roof';
 import { buildShell, type ShellBuild } from './generator/shell';
+import { SeatsLayer } from './generator/seats';
 import { buildStructure, type StructureBuild } from './generator/structure';
 import { createLighting, type LightingName, type LightingRig } from './lighting';
 import { resolveQuality, type Quality, type QualityName } from './quality';
@@ -64,7 +65,9 @@ export class Stage {
   theme: ThemeName;
   spec?: StadiumSpec;
   layout?: StadiumLayout;
-  parts?: { bowl: BowlBuild; shell: ShellBuild; structure: StructureBuild; pitch: PitchBuild; roof?: RoofBuild };
+  parts?: { bowl: BowlBuild; shell: ShellBuild; structure: StructureBuild; pitch: PitchBuild; roof?: RoofBuild; seats: SeatsLayer };
+  /** Céu só para a vista do lugar (a cena de compra não tem céu nem horizonte). */
+  private skyDome?: THREE.Mesh;
   rig?: LightingRig;
   readonly target = new THREE.Vector3();
   private composer?: EffectComposer;
@@ -96,6 +99,8 @@ export class Stage {
     // a cena é estática: a sombra é calculada só quando a luz muda
     this.renderer.shadowMap.autoUpdate = false;
     this.camera = new THREE.PerspectiveCamera(34, 1, 2, 4000);
+    // camada 2: destaques que não entram na vista do lugar (o vidro vermelho do camarote escolhido)
+    this.camera.layers.enable(2);
     this.resize();
   }
 
@@ -109,9 +114,13 @@ export class Stage {
     const structure = buildStructure(spec, this.layout);
     const pitch = buildPitch(spec, this.renderer.capabilities.getMaxAnisotropy());
     const roof = spec.scene.roof && spec.roof ? buildRoof(spec, q) : undefined;
-    this.scene.add(bowl.group, shell.group, structure.group, pitch.group);
+    const seats = new SeatsLayer(spec, this.layout);
+    this.scene.add(bowl.group, shell.group, structure.group, pitch.group, seats.group);
     if (roof) this.scene.add(roof.group);
-    this.parts = { bowl, shell, structure, pitch, roof };
+    this.parts = { bowl, shell, structure, pitch, roof, seats };
+    this.skyDome = this.buildSkyDome();
+    this.skyDome.visible = false;
+    this.scene.add(this.skyDome);
 
     this.rig = createLighting({
       scene: this.scene,
@@ -131,11 +140,86 @@ export class Stage {
     this.requestRender();
   }
 
+  private buildSkyDome() {
+    const mat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: { uNight: { value: 0 } },
+      vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `varying vec3 vDir; uniform float uNight;
+        void main(){
+          float y = clamp(vDir.y, 0.0, 1.0);
+          vec3 day = mix(vec3(0.74, 0.84, 0.95), vec3(0.30, 0.52, 0.86), pow(y, 0.6));
+          vec3 night = mix(vec3(0.06, 0.065, 0.09), vec3(0.008, 0.012, 0.03), pow(y, 0.5));
+          gl_FragColor = vec4(mix(day, night, uNight), 1.0);
+          #include <colorspace_fragment>
+        }`,
+    });
+    const m = new THREE.Mesh(new THREE.SphereGeometry(1800, 32, 16), mat);
+    m.name = 'seat-view-sky';
+    m.frustumCulled = false;
+    return m;
+  }
+
+  /** Céu da vista do lugar (dia ou noite pelo preset atual). */
+  setSkyVisible(on: boolean) {
+    if (!this.skyDome) return;
+    this.skyDome.visible = on;
+    (this.skyDome.material as THREE.ShaderMaterial).uniforms.uNight!.value = this.lighting === 'noite' ? 1 : 0;
+    this.requestRender();
+  }
+
+  /** Plano próximo da câmera: menor no ponto de vista sentado, maior no resto (precisão de profundidade). */
+  setNear(near: number) {
+    this.camera.near = near;
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** Blocos que mostram cadeiras de verdade: o degrau deles fica sem as cadeiras pintadas. */
+  setHiddenBlocks(blockIds: string[]) {
+    const arr = new Array(6).fill(-1);
+    blockIds.slice(0, 6).forEach((id, i) => (arr[i] = this.blockIndex(id)));
+    for (const u of this.bowlUniforms()) u.uHide!.value = arr;
+    this.requestRender();
+  }
+
+  /**
+   * Foto do ponto de vista (JPEG, data URL): desenha a cena com uma câmera no olho de quem está
+   * sentado, num tamanho fixo, e lê o canvas no mesmo instante (nada aparece na tela).
+   */
+  captureView(eye: THREE.Vector3, target: THREE.Vector3, width = 960, height = 540, fov = 64) {
+    const r = this.renderer;
+    const size = r.getSize(new THREE.Vector2());
+    const pr = r.getPixelRatio();
+    const cam = new THREE.PerspectiveCamera(fov, width / height, 0.3, 4000);
+    cam.position.copy(eye);
+    cam.lookAt(target);
+    const skyWas = this.skyDome?.visible ?? false;
+    if (this.skyDome) {
+      this.skyDome.visible = true;
+      (this.skyDome.material as THREE.ShaderMaterial).uniforms.uNight!.value = this.lighting === 'noite' ? 1 : 0;
+    }
+    r.setPixelRatio(1);
+    r.setSize(width, height, false);
+    r.render(this.scene, cam);
+    const url = (r.domElement as HTMLCanvasElement).toDataURL('image/jpeg', 0.86);
+    r.setPixelRatio(pr);
+    r.setSize(size.x, size.y, false);
+    if (this.composer) {
+      this.composer.setPixelRatio(pr);
+      this.composer.setSize(size.x, size.y);
+    }
+    if (this.skyDome) this.skyDome.visible = skyWas;
+    this.renderNow();
+    return url;
+  }
+
   private setEmissive(night: boolean) {
     const p = this.parts;
     if (!p) return;
     p.shell.floodFaces.emissiveIntensity = night ? 1.8 : 0;
-    p.structure.glass.emissiveIntensity = night ? 0.7 : 0;
+    p.structure.glass.emissiveIntensity = night ? 0.35 : 0.05;
+    p.structure.interior.emissiveIntensity = night ? 0.9 : 0.35;
     p.pitch.ledMaterial.emissiveIntensity = night ? 0.55 : 0.18;
     if (p.roof) {
       (p.roof.membrane.material as THREE.MeshStandardMaterial).emissiveIntensity = night ? 0.3 : 0;

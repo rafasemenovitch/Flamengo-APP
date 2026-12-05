@@ -43,10 +43,12 @@ export type ToScene =
   /** Destaque sem navegar (ex.: toque na lista de setores da folha). */
   | { type: 'highlight'; sectorId: string | null }
   // fase 4
+  | { type: 'setAvailability'; blocks: Record<string, number[]>; boxesSold: Record<string, boolean> }
   | { type: 'setQuantity'; quantity: number }
   | { type: 'selectSeats'; seatIds: string[] }
   | { type: 'clearSelection' }
-  | { type: 'openSeatView'; seatId: string }
+  | { type: 'openSeatView'; seatId?: string; boxId?: string }
+  | { type: 'captureView'; seatId?: string; boxId?: string }
   | { type: 'closeSeatView' }
   | { type: 'highlightTicket'; seatIds: string[] };
 
@@ -62,8 +64,12 @@ export type FromScene =
   | { type: 'longPressed'; kind: 'sector' | 'block' | 'box'; id: string; sectorId: string; x: number; y: number }
   | { type: 'longPressEnded' }
   // fase 4
-  | { type: 'seatTapped'; seatId: string }
-  | { type: 'seatUnavailableTapped'; seatId: string }
+  /** Cadeira tocada e o grupo escolhido para a quantidade (`partial`: não coube o grupo inteiro). */
+  | { type: 'seatTapped'; seatId: string; seatIds: string[]; partial: boolean }
+  /** Toque numa ocupada: o app mostra "Ocupada" e vibra de leve, na posição (px). */
+  | { type: 'seatUnavailableTapped'; seatId: string; x: number; y: number }
   | { type: 'seatViewCaptured'; seatId: string; imageDataUrl: string }
+  | { type: 'seatViewOpened'; kind: 'seat' | 'box'; id: string }
+  | { type: 'seatViewClosed' }
   | { type: 'perf'; fps: number; drawCalls: number; triangles: number }
   | { type: 'error'; message: string };

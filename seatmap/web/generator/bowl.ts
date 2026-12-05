@@ -268,7 +268,10 @@ export function buildBowl(spec: StadiumSpec, layout: StadiumLayout, q: Quality):
         );
       }
       // parede do fundo, acima da última fileira (nunca atravessa a cobertura)
-      const bt = Math.min(top + tier.backWall, roofUnderside(spec, (p0 + p1) / 2, (b0 + b1) / 2) - 0.6);
+      let bt = Math.min(top + tier.backWall, roofUnderside(spec, (p0 + p1) / 2, (b0 + b1) / 2) - 0.6);
+      // com camarote logo atrás, a parede não passa do piso dele (senão tapa a vista do camarote)
+      for (const bx of spec.boxes)
+        if (bx.ring.tierId === tier.id && inSpan(bx.span, (p0 + p1) / 2)) bt = Math.min(bt, Math.max(top + 0.3, bx.floor - 0.4));
       const ab0 = ao.at(p0, b0 - 0.3, top),
         ab1 = ao.at(p1, b1 - 0.3, top);
       concrete.quad(

@@ -30,6 +30,10 @@ type Step =
   | { longpress: string }
   | { drag: [number, number] }
   | { crumb: 'estadio' | 'setor' }
+  /** Cadeira livre (`bloco:0`) ou ocupada (`bloco:1`) perto do meio do bloco. */
+  | { seat: string }
+  | { box: string }
+  | { click: string }
   | { wait: number }
   | 'idle'
   | { shot: string };
@@ -118,6 +122,35 @@ const PHASES: Record<string, Shot[]> = {
       steps: [{ wait: 800 }, { tap: 'setor:leste-superior' }, 'idle', { wait: 700 }, { crumb: 'estadio' }, 'idle', { wait: 500 }, { tap: 'setor:maracana-mais' }, 'idle', { wait: 600 }, { tap: 'bloco:104' }, 'idle', { wait: 900 }],
     },
   ],
+  '4': (() => {
+    const toBlock: Step[] = [{ tap: 'setor:oeste-inferior' }, 'idle', { tap: 'bloco:102' }, 'idle', { wait: 900 }];
+    return [
+      { name: '01-bloco-cadeiras', url: S('luz=dia'), steps: toBlock },
+      { name: '02-cadeira-card', url: S('luz=dia'), steps: [...toBlock, { seat: '102:0' }, { wait: 500 }] },
+      { name: '03-quatro-juntos', url: S('luz=dia'), steps: [...toBlock, { click: '#sheet [data-q="1"]' }, { click: '#sheet [data-q="1"]' }, { click: '#sheet [data-q="1"]' }, { seat: '102:0' }, { wait: 500 }] },
+      { name: '04-ocupada', url: S('luz=dia&esgotado=oeste-inferior&ir=oeste-inferior/102'), steps: [{ wait: 1600 }, { seat: '102:1' }, { wait: 200 }] },
+      { name: '05-escolher-para-mim', url: S('luz=dia'), steps: [{ tap: 'setor:oeste-inferior' }, 'idle', { wait: 400 }, { click: '#auto' }, 'idle', { wait: 1200 }] },
+      { name: '06-vista-tela-cheia', url: S('luz=dia'), steps: [...toBlock, { seat: '102:0' }, { wait: 400 }, { click: '#shot' }, 'idle', { wait: 500 }] },
+      { name: '07-upgrade', url: S('luz=dia'), steps: [...toBlock, { seat: '102:0' }, { wait: 400 }, { click: '#upgrade' }, 'idle', { wait: 1300 }] },
+      { name: '08-camarote-card', url: S('luz=dia'), steps: [{ tap: 'setor:camarotes-oeste-2' }, 'idle', { box: 'cam-2-220' }, { wait: 400 }] },
+      { name: '09-camarote-vista', url: S('luz=dia'), steps: [{ tap: 'setor:camarotes-oeste-2' }, 'idle', { box: 'cam-2-220' }, { wait: 400 }, { click: '#boxview' }, 'idle', { wait: 500 }] },
+      { name: '10-setor-livre-vista', url: S('luz=dia'), steps: [{ tap: 'setor:norte-inferior' }, 'idle', { wait: 600 }] },
+      { name: '11-noite-card', url: S('luz=noite'), steps: [...toBlock, { seat: '102:0' }, { wait: 500 }] },
+      { name: '12-tema-claro-card', url: S('luz=dia&tema=claro'), steps: [...toBlock, { seat: '102:0' }, { wait: 500 }] },
+      {
+        name: 'video-cadeiras',
+        url: S('luz=dia'),
+        video: true,
+        steps: [{ wait: 700 }, ...toBlock, { seat: '102:0' }, { wait: 1400 }, { click: '#shot' }, 'idle', { wait: 500 }, { drag: [-120, 20] }, { wait: 900 }, { click: '#fother' }, 'idle', { wait: 900 }, { click: '#upgrade' }, 'idle', { wait: 1800 }],
+      },
+      {
+        name: 'video-camarote',
+        url: S('luz=dia'),
+        video: true,
+        steps: [{ wait: 700 }, { tap: 'setor:camarotes-oeste-2' }, 'idle', { wait: 500 }, { box: 'cam-2-220' }, { wait: 1300 }, { click: '#boxview' }, 'idle', { wait: 1500 }],
+      },
+    ] as Shot[];
+  })(),
 };
 
 async function runSteps(page: Page, steps: Step[], out: string) {
@@ -156,6 +189,24 @@ async function runSteps(page: Page, steps: Step[], out: string) {
         await touch('touchMove', x0 + (dx * i) / 16, y0 + (dy * i) / 16);
       }
       await touch('touchEnd', x0 + dx, y0 + dy);
+    } else if ('seat' in st || 'box' in st) {
+      const p = (await page.evaluate(
+        ([kind, ref]) => {
+          const w = window as any;
+          if (kind === 'box') return w.boxPoint(ref);
+          const [b, state] = ref.split(':');
+          return w.seatPoint(b, Number(state));
+        },
+        ['seat' in st ? 'seat' : 'box', 'seat' in st ? st.seat : st.box] as const
+      )) as { x: number; y: number } | null;
+      if (!p) throw new Error('sem ponto');
+      await touch('touchStart', p.x, p.y);
+      await page.waitForTimeout(70);
+      await touch('touchEnd', p.x, p.y);
+      await page.waitForTimeout(250);
+    } else if ('click' in st) {
+      await page.click(st.click);
+      await page.waitForTimeout(120);
     } else if ('crumb' in st) {
       await page.click(`#crumbs button[data-level=${st.crumb}]`);
     } else if ('wait' in st) {

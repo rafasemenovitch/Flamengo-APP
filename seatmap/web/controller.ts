@@ -14,9 +14,10 @@
 import CameraControls from 'camera-controls';
 import * as THREE from 'three';
 
+import { nearestGroup, type Availability } from '../../src/services/seatmap/occupancy';
 import type { FromScene, Level, NavTarget, SectorSaleState } from './protocol';
 import type { Stage } from './stage';
-import { RAD } from './world';
+import { RAD, toWorld } from './world';
 
 CameraControls.install({ THREE });
 
@@ -24,24 +25,40 @@ const TAP_MOVE = 8;
 const TAP_TIME = 300;
 const LONG_PRESS = 450;
 const DOUBLE_TAP = 300;
+/** Área de toque de uma cadeira: 44 pt de diâmetro em volta do dedo. */
+const SEAT_RADIUS = 22;
+/** Uma ocupada só "responde" ao toque se o dedo caiu praticamente em cima dela. */
+const OCCUPIED_RADIUS = 10;
 
 const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
 interface Pose {
   position: THREE.Vector3;
   target: THREE.Vector3;
+  /** Lente (graus); ausente = a lente padrão da cena. */
+  fov?: number;
 }
+
+const BASE_FOV = 34;
+const SEAT_FOV = 62;
 
 export interface ControllerOptions {
   emit: (msg: FromScene) => void;
   reducedMotion?: boolean;
   sectorStates?: Record<string, SectorSaleState>;
+  availability?: Availability;
 }
 
 export class SeatMapController {
   readonly controls: CameraControls;
   state: NavTarget = { level: 'estadio' };
   private states: Record<string, SectorSaleState>;
+  private av?: Availability;
+  private quantity = 1;
+  private selected: string[] = [];
+  /** Vista do lugar aberta (cadeira ou camarote) e a pose do bloco para voltar. */
+  private view?: { seatId?: string; boxId?: string; back: Pose };
+  private selectedBox: string | null = null;
   private insets = { top: 0, bottom: 0 };
   private flight?: { from: Pose; to: Pose; ctrl: THREE.Vector3; start: number; duration: number; done: () => void };
   private last = performance.now();
@@ -62,6 +79,7 @@ export class SeatMapController {
     private o: ControllerOptions
   ) {
     this.states = o.sectorStates ?? {};
+    this.av = o.availability;
     stage.setSectorStates(this.states);
     const c = new CameraControls(stage.camera, canvas);
     c.smoothTime = 0.18;
@@ -80,6 +98,9 @@ export class SeatMapController {
     canvas.addEventListener('pointerup', this.onUp);
     canvas.addEventListener('pointercancel', this.onCancel);
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    // sem o "clique" sintético que o navegador gera no fim do toque: ele cairia na interface que
+    // acabou de aparecer embaixo do dedo (o card da cadeira, por exemplo)
+    canvas.addEventListener('touchend', (e) => e.preventDefault(), { passive: false });
 
     this.goTo({ level: 'estadio' }, false);
     this.loop();
@@ -89,6 +110,36 @@ export class SeatMapController {
   setSectorStates(states: Record<string, SectorSaleState>) {
     this.states = states;
     this.stage.setSectorStates(states);
+  }
+  setAvailability(av: Availability) {
+    this.av = av;
+    this.stage.parts?.seats.setAvailability(av);
+    this.stage.requestRender();
+  }
+  setQuantity(n: number) {
+    this.quantity = Math.max(1, Math.min(4, Math.round(n)));
+  }
+  /** Seleção vinda do app ("Escolher para mim", upgrade): voa até o bloco e acende as cadeiras. */
+  selectSeats(ids: string[]) {
+    const blockId = ids[0]?.slice(0, ids[0].indexOf(':'));
+    const block = this.stage.spec?.blocks.find((b) => b.id === blockId);
+    if (!block) return;
+    this.selected = ids;
+    if (this.state.level !== 'bloco' || this.state.blockId !== block.id) this.goTo({ level: 'bloco', sectorId: block.sectorId, blockId: block.id });
+    else {
+      this.stage.parts?.seats.setSelected(ids);
+      this.reveal(ids);
+    }
+  }
+  clearSelection() {
+    this.selected = [];
+    this.stage.parts?.seats.setSelected([]);
+    this.selectBox(null);
+  }
+  selectBox(boxId: string | null) {
+    this.selectedBox = boxId;
+    this.stage.parts?.structure.highlightBox(boxId);
+    this.stage.requestRender();
   }
   setInsets(top: number, bottom: number) {
     this.insets = { top, bottom };
@@ -110,6 +161,16 @@ export class SeatMapController {
       const a = st.sectorAnchor(t.sectorId);
       if (!a) return null;
       const width = st.sectorWidth(t.sectorId);
+      // camarotes: baixo e de frente para o vidro (de cima só se vê o teto)
+      if (st.spec?.sectors.find((x) => x.id === t.sectorId)?.kind === 'camarote')
+        {
+        const pose = this.facing(a, THREE.MathUtils.clamp((width / 2 / Math.tan(hHalf)) * 0.2, 40, 80), 20, 0);
+        // o alvo fica na altura dos camarotes (não puxado para baixo): a câmera olha para dentro deles
+        const lift = a.y - pose.target.y;
+        pose.target.y += lift;
+        pose.position.y += lift;
+        return pose;
+      }
       // na tela em pé o setor não cabe inteiro na largura a uma distância confortável: a câmera
       // chega perto e alto, o setor preenche a tela (os blocos ficam grandes para o dedo) e o giro
       // mostra as pontas
@@ -175,11 +236,17 @@ export class SeatMapController {
     st.setHighlight(null);
     st.setFocus(target.level === 'estadio' ? null : (target.sectorId ?? null));
     st.setHighlightBlock(target.level === 'bloco' ? (target.blockId ?? null) : null);
+    if (this.view) this.leaveSeatView();
+    if (target.level !== 'bloco') this.hideSeats();
+    if (target.level === 'estadio' || target.sectorId !== prev.sectorId) this.selectBox(null);
+    void this.controls.setFocalOffset(0, 0, 0, false);
     const finish = () => {
       // devolve a câmera aos controles, já na pose final
       void this.controls.setLookAt(pose.position.x, pose.position.y, pose.position.z, pose.target.x, pose.target.y, pose.target.z, false);
       this.applyLimits(target.level, pose);
       this.controls.enabled = true;
+      // chegou ao bloco: as cadeiras de verdade entram fileira a fileira
+      if (target.level === 'bloco' && target.blockId) this.showSeats(target.blockId);
       this.settle();
     };
     if (!animate) {
@@ -195,8 +262,147 @@ export class SeatMapController {
       this.o.emit({ type: 'levelChanged', target });
   }
 
+  /**
+   * Leva as cadeiras escolhidas para o terço de cima da tela (o card do app ocupa a parte de baixo),
+   * deslocando a vista sem girar a câmera.
+   */
+  reveal(seatIds: string[], ndcY = 0.42) {
+    const seats = this.stage.parts?.seats;
+    if (!seats || !seatIds.length) return;
+    const pts = seatIds.map((id) => seats.worldOf(id)).filter((p): p is THREE.Vector3 => !!p);
+    if (!pts.length) return;
+    const c = pts.reduce((a, p) => a.add(p), new THREE.Vector3()).divideScalar(pts.length);
+    const cam = this.stage.camera;
+    const y0 = c.clone().project(cam).y;
+    const dist = cam.position.distanceTo(c);
+    const dy = (ndcY - y0) * Math.tan((cam.fov / 2) * RAD) * dist;
+    const off = new THREE.Vector3();
+    this.controls.getFocalOffset(off);
+    void this.controls.setFocalOffset(off.x, off.y + dy, off.z, true);
+  }
+
+  /** Blocos vizinhos no mesmo anel (aparecem com cadeiras junto do escolhido). */
+  private neighbors(blockId: string) {
+    const spec = this.stage.spec!;
+    const b = spec.blocks.find((x) => x.id === blockId);
+    if (!b) return [];
+    const near = (a: number, c: number) => Math.abs(((a - c + 540) % 360) - 180) < 0.05;
+    return spec.blocks.filter((o) => o.tierId === b.tierId && o.id !== b.id && (near(o.span.from, b.span.to) || near(o.span.to, b.span.from))).map((o) => o.id);
+  }
+
+  private showSeats(blockId: string) {
+    const seats = this.stage.parts?.seats;
+    if (!seats || !this.av) return;
+    const ids = [blockId, ...this.neighbors(blockId)];
+    if (seats.blockIds.join() !== ids.join()) {
+      seats.show(ids, this.av, !this.o.reducedMotion);
+      this.stage.setHiddenBlocks(ids);
+    }
+    seats.setSelected(this.selected);
+    if (this.selected.length) this.reveal(this.selected);
+  }
+  private hideSeats() {
+    this.stage.parts?.seats.clear();
+    this.stage.setHiddenBlocks([]);
+  }
+
+  /** Olho de quem está sentado: 1,15 m acima do piso, olhando o centro do campo. */
+  private seatEye(seatId: string) {
+    const spec = this.stage.spec!,
+      layout = this.stage.layout!;
+    const blockId = seatId.slice(0, seatId.indexOf(':'));
+    const block = spec.blocks.find((b) => b.id === blockId);
+    const s = block && layout.seats(block).find((x) => x.id === seatId);
+    if (!s) return null;
+    const eye = toWorld(s.u, s.v, s.h + 1.15);
+    return { eye, target: new THREE.Vector3(0, 0, 0) };
+  }
+
+  /** Foto do ponto de vista (cadeira ou camarote), para o card "Sua vista". */
+  captureView(kind: 'seat' | 'box', id: string) {
+    const v = kind === 'seat' ? this.seatEye(id) : this.stage.parts?.structure.boxEye(id);
+    if (!v) return null;
+    const url = this.stage.captureView(v.eye, v.target);
+    if (kind === 'seat') this.o.emit({ type: 'seatViewCaptured', seatId: id, imageDataUrl: url });
+    return url;
+  }
+
+  /** Vista do lugar em tela cheia, em 3D: a câmera vai ao olho do torcedor e dá para olhar em volta. */
+  openSeatView(kind: 'seat' | 'box', id: string) {
+    const v = kind === 'seat' ? this.seatEye(id) : this.stage.parts?.structure.boxEye(id);
+    if (!v) return;
+    const back = { ...this.currentPose(), fov: this.stage.camera.fov };
+    void this.controls.setFocalOffset(0, 0, 0, false);
+    this.view = kind === 'seat' ? { seatId: id, back } : { boxId: id, back };
+    const dir = v.target.clone().sub(v.eye).normalize();
+    // alvo a 1 m do olho: girar em volta dele é virar a cabeça
+    const pose: Pose = { position: v.eye, target: v.eye.clone().addScaledVector(dir, 1), fov: SEAT_FOV };
+    this.stage.setSkyVisible(true);
+    this.stage.camera.layers.disable(2);
+    const done = () => {
+      this.stage.setNear(0.25);
+      const c = this.controls;
+      void c.setLookAt(pose.position.x, pose.position.y, pose.position.z, pose.target.x, pose.target.y, pose.target.z, false);
+      c.minDistance = c.maxDistance = 1;
+      c.minPolarAngle = 55 * RAD;
+      c.maxPolarAngle = 112 * RAD;
+      const az = c.azimuthAngle;
+      c.minAzimuthAngle = az - 1.2;
+      c.maxAzimuthAngle = az + 1.2;
+      c.setBoundary();
+      // arrastar "pega" a vista (sentido natural de olhar em volta)
+      c.azimuthRotateSpeed = -0.35;
+      c.polarRotateSpeed = -0.35;
+      c.touches.two = CameraControls.ACTION.NONE;
+      c.mouseButtons.wheel = CameraControls.ACTION.NONE;
+      c.mouseButtons.right = CameraControls.ACTION.NONE;
+      c.enabled = true;
+      this.settle();
+    };
+    this.stage.setNear(0.25);
+    if (this.o.reducedMotion) this.fadeTo(pose, done);
+    else this.flyTo(pose, done);
+    this.o.emit({ type: 'seatViewOpened', kind, id });
+  }
+
+  /** Sai da vista do lugar sem voar (usado quando outra navegação começa). */
+  private leaveSeatView() {
+    const c = this.controls;
+    c.azimuthRotateSpeed = 1;
+    c.polarRotateSpeed = 1;
+    c.touches.two = CameraControls.ACTION.TOUCH_DOLLY_TRUCK;
+    c.mouseButtons.wheel = CameraControls.ACTION.DOLLY;
+    c.mouseButtons.right = CameraControls.ACTION.TRUCK;
+    this.stage.setSkyVisible(false);
+    this.stage.setNear(2);
+    this.stage.camera.layers.enable(2);
+    this.view = undefined;
+  }
+
+  /** Fecha a vista do lugar e volta voando para onde estava. */
+  closeSeatView() {
+    const v = this.view;
+    if (!v) return;
+    this.leaveSeatView();
+    const level = this.state.level;
+    const done = () => {
+      void this.controls.setLookAt(v.back.position.x, v.back.position.y, v.back.position.z, v.back.target.x, v.back.target.y, v.back.target.z, false);
+      const pose = this.poseFor(this.state) ?? v.back;
+      this.applyLimits(level, pose);
+      this.controls.enabled = true;
+      this.settle();
+    };
+    if (this.o.reducedMotion) this.fadeTo(v.back, done);
+    else this.flyTo(v.back, done);
+    this.o.emit({ type: 'seatViewClosed' });
+  }
+
   /** Sobe um nível (o voltar do app e do sistema). Devolve false se já está no estádio. */
   back() {
+    if (this.view) {
+      this.closeSeatView();
+      return true;
+    }
     const s = this.state;
     if (s.level === 'bloco') this.goTo({ level: 'setor', sectorId: s.sectorId });
     else if (s.level === 'setor') this.goTo({ level: 'estadio' });
@@ -219,11 +425,15 @@ export class SeatMapController {
     ctrl.y += Math.min(120, 0.22 * d + 6);
     const duration = THREE.MathUtils.clamp(1000 + d * 1.1, 1000, 1600);
     this.controls.enabled = false;
+    from.fov = this.stage.camera.fov;
+    to.fov ??= BASE_FOV;
     this.flight = { from, to, ctrl, start: performance.now(), duration, done };
   }
 
   private fadeTo(to: Pose, done: () => void) {
     const cv = this.canvas;
+    this.stage.camera.fov = to.fov ?? BASE_FOV;
+    this.stage.camera.updateProjectionMatrix();
     cv.style.transition = 'opacity 100ms linear';
     cv.style.opacity = '0';
     window.setTimeout(() => {
@@ -246,6 +456,10 @@ export class SeatMapController {
     const tgt = f.from.target.clone().lerp(f.to.target, k);
     this.stage.camera.position.copy(pos);
     this.stage.camera.lookAt(tgt);
+    if (f.from.fov !== undefined && f.to.fov !== undefined && f.from.fov !== f.to.fov) {
+      this.stage.camera.fov = f.from.fov + (f.to.fov - f.from.fov) * k;
+      this.stage.camera.updateProjectionMatrix();
+    }
     if (t >= 1) {
       this.flight = undefined;
       f.done();
@@ -265,6 +479,7 @@ export class SeatMapController {
     } else {
       changed = this.controls.update(dt);
     }
+    if (this.stage.parts?.seats.update(now)) changed = true;
     if (changed) {
       this.moving = true;
       this.stage.renderNow(true);
@@ -339,6 +554,9 @@ export class SeatMapController {
   }
 
   private onTap(x: number, y: number) {
+    if (this.view) return;
+    if (this.state.level === 'bloco' && this.tapSeat(x, y)) return;
+    if (this.state.level === 'setor' && this.tapBox(x, y)) return;
     const hit = this.pickAt(x, y);
     const s = this.state;
     const spec = this.stage.spec!;
@@ -375,6 +593,51 @@ export class SeatMapController {
       return;
     }
     this.lastTap = { x, y, t: now };
+  }
+
+  /** Toque no nível bloco: a cadeira livre mais perto do dedo (ou o aviso de ocupada). */
+  private tapSeat(x: number, y: number) {
+    const seats = this.stage.parts?.seats;
+    if (!seats || !this.av || !seats.seats.length) return false;
+    const r = this.canvas.getBoundingClientRect();
+    const { any, free } = seats.nearest(this.stage.camera, r.width, r.height, x - r.left, y - r.top, SEAT_RADIUS);
+    if (!any || any.dist > SEAT_RADIUS * 2) return false;
+    if (!free || (any.state !== 0 && any.dist < OCCUPIED_RADIUS && free.dist > OCCUPIED_RADIUS * 2)) {
+      if (any.state !== 0) this.o.emit({ type: 'seatUnavailableTapped', seatId: any.seat.id, x: x - r.left, y: y - r.top });
+      return true;
+    }
+    const spec = this.stage.spec!;
+    const group = nearestGroup(this.stage.layout!, this.av, spec, free.seat.id, this.quantity) ?? [free.seat];
+    this.selected = group.map((s) => s.id);
+    seats.setSelected(this.selected);
+    // cadeira num bloco vizinho: o bloco atual passa a ser ele (sem mexer a câmera)
+    if (free.seat.blockId !== this.state.blockId) {
+      const b = spec.blocks.find((z) => z.id === free.seat.blockId)!;
+      this.state = { level: 'bloco', sectorId: b.sectorId, blockId: b.id };
+      this.stage.setHighlightBlock(b.id);
+      this.o.emit({ type: 'levelChanged', target: this.state });
+    }
+    this.o.emit({ type: 'seatTapped', seatId: free.seat.id, seatIds: this.selected, partial: group.length < this.quantity });
+    this.reveal(this.selected);
+    this.stage.requestRender();
+    return true;
+  }
+
+  /** Toque num camarote, dentro de um setor de camarotes: acende e avisa o app. */
+  private tapBox(x: number, y: number) {
+    const hit = this.pickAt(x, y);
+    const spec = this.stage.spec!;
+    const here = spec.sectors.find((z) => z.id === this.state.sectorId);
+    if (!hit || hit.kind !== 'box' || here?.kind !== 'camarote') return false;
+    // camarotes do mesmo lado (nível 2 e 3) formam uma área só: o toque escolhe o camarote
+    if (hit.sectorId !== this.state.sectorId) {
+      this.state = { level: 'setor', sectorId: hit.sectorId };
+      this.stage.setFocus(hit.sectorId);
+      this.o.emit({ type: 'levelChanged', target: this.state });
+    }
+    this.selectBox(hit.boxId);
+    this.o.emit({ type: 'boxTapped', boxId: hit.boxId, sectorId: hit.sectorId });
+    return true;
   }
 
   private onLongPress(x: number, y: number) {

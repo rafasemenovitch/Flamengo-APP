@@ -129,6 +129,282 @@
         background: #c8102e;
         box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.9);
       }
+
+      /* folha inferior, card estilo ingresso e vista em tela cheia (prévia do React Native da fase 5) */
+      #sheet,
+      #card {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        padding: 16px 16px 22px;
+        background: var(--card);
+        color: var(--ink);
+        border-top: 1px solid var(--line);
+        border-radius: 16px 16px 0 0;
+        font: 14px/20px 'Schibsted', sans-serif;
+      }
+      #sheet .row,
+      #card .row {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .h {
+        font: 22px/26px 'Anybody Display', sans-serif;
+      }
+      .sub {
+        color: var(--ink2);
+        font-size: 13px;
+        line-height: 18px;
+        margin-top: 2px;
+      }
+      .price {
+        font: 22px/26px 'Anybody Display', sans-serif;
+        white-space: nowrap;
+      }
+      .qty {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        margin: 14px 0;
+      }
+      .qty span {
+        flex: 1;
+        font-weight: 600;
+      }
+      .qty button {
+        width: 44px;
+        height: 44px;
+        border: 0;
+        border-radius: 12px;
+        background: var(--line);
+        color: var(--ink);
+        font: 22px/1 'Schibsted', sans-serif;
+      }
+      .qty b {
+        min-width: 18px;
+        text-align: center;
+        font: 22px/26px 'Anybody Display', sans-serif;
+      }
+      .btn {
+        min-height: 52px;
+        border-radius: 12px;
+        padding: 0 20px;
+        font: 600 15px/20px 'Schibsted', sans-serif;
+        border: 1px solid transparent;
+        width: 100%;
+      }
+      .btn.primary {
+        background: #c8102e;
+        color: #fff;
+      }
+      .btn.secondary {
+        background: transparent;
+        color: var(--ink);
+        border-color: var(--ink);
+      }
+      .actions {
+        display: flex;
+        gap: 10px;
+        margin-top: 12px;
+      }
+      .legend {
+        display: flex;
+        gap: 14px;
+        flex-wrap: wrap;
+        color: var(--ink2);
+        font-size: 13px;
+      }
+      .legend .sw {
+        display: inline-block;
+        width: 12px;
+        height: 12px;
+        border-radius: 3px;
+        margin-right: 6px;
+        vertical-align: -2px;
+      }
+      .sw.free {
+        background: linear-gradient(90deg, #f2b705 50%, #1f4e9e 50%);
+      }
+      .sw.taken {
+        background: #5a5a5f;
+        box-shadow: inset 0 0 0 1px var(--line);
+      }
+      .sw.mine {
+        background: #c8102e;
+      }
+      .sw.acc {
+        background: #edeff2;
+      }
+      .view {
+        margin: 12px 0 8px;
+      }
+      .view img {
+        width: 100%;
+        border-radius: 12px;
+        display: block;
+      }
+      .view figcaption {
+        color: var(--ink2);
+        font-size: 12px;
+        margin-top: 4px;
+      }
+      #card .shot {
+        position: relative;
+        display: block;
+        width: 100%;
+        aspect-ratio: 16 / 9;
+        padding: 0;
+        border: 0;
+        border-radius: 12px;
+        overflow: hidden;
+        background: var(--line);
+      }
+      #card .shot img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+      .tag {
+        position: absolute;
+        left: 10px;
+        top: 10px;
+        padding: 3px 8px;
+        border-radius: 6px;
+        background: rgba(10, 10, 11, 0.72);
+        color: #f5f5f4;
+        font: 600 12px/16px 'Schibsted', sans-serif;
+      }
+      .note {
+        position: absolute;
+        right: 10px;
+        bottom: 8px;
+        color: rgba(255, 255, 255, 0.85);
+        font-size: 11px;
+        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+      }
+      .ticket {
+        display: flex;
+        margin-top: 12px;
+      }
+      .ticket .main {
+        flex: 1;
+        padding-right: 14px;
+      }
+      .ticket .stub {
+        width: 112px;
+        padding-left: 14px;
+        border-left: 1px dashed var(--line);
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .ticket small {
+        display: block;
+        color: var(--ink2);
+        font-size: 12px;
+        line-height: 16px;
+      }
+      .ticket .grid {
+        display: flex;
+        gap: 18px;
+        margin-top: 10px;
+      }
+      .ticket .grid b {
+        font: 22px/26px 'Anybody Display', sans-serif;
+        font-weight: normal;
+      }
+      .ticket .grid b.sold {
+        color: var(--ink2);
+      }
+      .amount {
+        font: 20px/24px 'Anybody Display', sans-serif;
+        font-weight: normal;
+      }
+      .bars {
+        position: relative;
+        display: flex;
+        height: 34px;
+        align-items: stretch;
+        margin-top: 4px;
+        overflow: hidden;
+      }
+      .bars i {
+        background: var(--ink);
+        flex: none;
+        opacity: 0.85;
+      }
+      .bars span {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(0, 0, 0, 0);
+        color: #c8102e;
+        font: 700 9px/1 'Schibsted', sans-serif;
+        letter-spacing: 0.6px;
+        transform: rotate(-12deg);
+      }
+      .upgrade {
+        display: flex;
+        width: 100%;
+        justify-content: space-between;
+        align-items: center;
+        margin-top: 12px;
+        padding: 12px 14px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: transparent;
+        color: var(--ink);
+        font: 14px/20px 'Schibsted', sans-serif;
+      }
+      .upgrade b {
+        color: #c8102e;
+        font-weight: 600;
+      }
+      .foot {
+        margin-top: 8px;
+        color: var(--ink2);
+        font-size: 12px;
+        text-align: center;
+      }
+      #full {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+      }
+      #full .ftitle {
+        position: absolute;
+        left: 16px;
+        right: 16px;
+        top: 64px;
+      }
+      #full .ftitle .tag {
+        position: static;
+        display: inline-block;
+      }
+      #full .ftitle .note {
+        position: static;
+        display: block;
+        margin-top: 6px;
+        text-align: left;
+      }
+      #full .actions {
+        position: absolute;
+        left: 16px;
+        right: 16px;
+        bottom: 22px;
+        pointer-events: auto;
+      }
+      #full .btn.secondary {
+        background: rgba(10, 10, 11, 0.55);
+        color: #fff;
+        border-color: #fff;
+      }
       #panel {
         position: fixed;
         left: 12px;
@@ -162,6 +438,9 @@
     <canvas id="scene"></canvas>
     <div id="top"><button id="back" aria-label="Voltar" hidden>‹</button><nav id="crumbs" aria-label="Onde você está"></nav></div>
     <div id="label" hidden></div>
+    <div id="sheet" hidden></div>
+    <div id="card" hidden></div>
+    <div id="full" hidden></div>
     <div id="panel">
       <button data-set="luz=dia">Dia</button>
       <button data-set="luz=noite">Noite</button>

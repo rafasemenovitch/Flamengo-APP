@@ -42,6 +42,8 @@ export function bowlMaterial(p: SeatPalette) {
     uHighlightBlock: { value: -1 },
     uFocus: { value: -1 },
     uState: { value: new Array(64).fill(0) },
+    /** Blocos com cadeiras de verdade (instanciadas): o degrau fica sem as cadeiras pintadas. */
+    uHide: { value: new Array(6).fill(-1) },
   };
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -59,7 +61,7 @@ varying vec4 vSeat; varying vec3 vVom; varying float vAO; varying float vSeed; v
         `#include <common>
 varying vec4 vSeat; varying vec3 vVom; varying float vAO; varying float vSeed; varying vec3 vSector; varying vec4 vEdge;
 uniform vec3 uWhite; uniform vec3 uPremiumFloor; uniform float uHighlight; uniform vec3 uHighlightColor;
-uniform float uHighlightBlock; uniform float uFocus; uniform float uState[64];
+uniform float uHighlightBlock; uniform float uFocus; uniform float uState[64]; uniform float uHide[6];
 uniform vec3 uPal[4]; uniform vec4 uFront; uniform vec4 uBack; uniform vec3 uConcrete; uniform vec3 uConcreteDark;
 float seatHash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
 vec4 seatWeights() { vec4 w = mix(uFront, uBack, clamp(vSeat.w, 0.0, 1.0)); return w / max(1e-4, w.x + w.y + w.z + w.w); }
@@ -121,6 +123,14 @@ float gSeatMask = 0.0; float gLocalAO = 1.0;`
       col = f < 0.5 ? uConcrete * 0.9 : vec3(0.025);
       gSeatMask = 0.0;
     }
+    // bloco com cadeiras de verdade: só o degrau (piso de concreto e espelho)
+    bool hidden = false;
+    for (int k = 0; k < 6; k++) if (uHide[k] >= 0.0 && abs(vSector.z - uHide[k]) < 0.5) hidden = true;
+    if (hidden) {
+      col = f < 0.5 ? floorC * 0.97 : uConcrete * 0.78;
+      gSeatMask = 0.0;
+      gLocalAO = f < 0.5 ? mix(1.0, 0.75, smoothstep(0.35, 0.5, f)) : 0.85;
+    }
     // linhas com largura mínima em pixels: blocos (concreto claro) e setores (branco)
     float ew = max(0.4, dSu * 1.4);
     float dStart = su, dEnd = vEdge.x - su;
@@ -145,7 +155,9 @@ float gSeatMask = 0.0; float gLocalAO = 1.0;`
   // foco num setor: os outros recuam (mais escuros e menos saturados)
   if (uFocus >= 0.0 && vSector.x >= 0.0 && abs(vSector.x - uFocus) > 0.5) col = mix(col, vec3(lum), 0.55) * 0.62;
   // destaque do setor ou do bloco escolhido: cor de seleção do app sobre as cadeiras
-  if ((uHighlight >= 0.0 && abs(vSector.x - uHighlight) < 0.5) || (uHighlightBlock >= 0.0 && abs(vSector.z - uHighlightBlock) < 0.5))
+  bool bare = false;
+  for (int k = 0; k < 6; k++) if (uHide[k] >= 0.0 && abs(vSector.z - uHide[k]) < 0.5) bare = true;
+  if (!bare && ((uHighlight >= 0.0 && abs(vSector.x - uHighlight) < 0.5) || (uHighlightBlock >= 0.0 && abs(vSector.z - uHighlightBlock) < 0.5)))
     col = mix(col, uHighlightColor, 0.74) * 1.12;
   diffuseColor.rgb = col;
 }`
@@ -189,14 +201,16 @@ export function membraneMaterial(color: string) {
 }
 
 export function glassMaterial() {
+  // vidro claro e pouco metálico: de fora se vê o interior aceso dos camarotes
   return new THREE.MeshStandardMaterial({
-    color: '#22303A',
-    roughness: 0.06,
-    metalness: 0.85,
+    color: '#3A4A55',
+    roughness: 0.05,
+    metalness: 0.3,
     transparent: true,
-    opacity: 0.72,
-    emissive: new THREE.Color('#FFD9A0'),
-    emissiveIntensity: 0,
+    opacity: 0.22,
+    depthWrite: false,
+    emissive: new THREE.Color('#FFE2B8'),
+    emissiveIntensity: 0.12,
   });
 }
 

@@ -8,12 +8,14 @@
  */
 import * as THREE from 'three';
 
+import { bestSeats, generateAvailability, type Scenario } from '../../src/services/seatmap/occupancy';
 import type { StadiumSpec } from '../../src/services/seatmap/types';
 import { SeatMapController } from '../web/controller';
 import type { LightingName } from '../web/lighting';
 import type { FromScene, NavTarget, SectorSaleState } from '../web/protocol';
 import { detectQuality, type QualityName } from '../web/quality';
 import { Stage, type ThemeName } from '../web/stage';
+import { DevUI, PRICE } from './ui';
 
 const params = new URLSearchParams(location.search);
 const stadiumId = params.get('stadium') ?? 'maracana';
@@ -144,7 +146,95 @@ async function main() {
     if (m.type === 'longPressEnded') window.setTimeout(() => (label.hidden = true), 1600);
   };
 
-  controller = new SeatMapController(stage, canvas, { emit, reducedMotion, sectorStates: states });
+  // ocupação demonstrativa da partida (na fase 5 vem do SeatMapService)
+  const av = generateAvailability(spec, stage.layout!, {
+    matchId: params.get('partida') ?? 'fla-x-pal-2026-12-05',
+    scenario: (params.get('ocupacao') as Scenario) ?? 'normal',
+    soldOut: Object.keys(states).filter((k) => states[k] === 2),
+  });
+  const ui = new DevUI(spec);
+  let current: { kind: 'seat' | 'box'; id: string; sectorId: string; seats?: string[] } | null = null;
+  const whenIdle = (fn: () => void) => {
+    const tick = () => (controller.isMoving ? requestAnimationFrame(tick) : window.setTimeout(fn, 60));
+    requestAnimationFrame(tick);
+  };
+  const seatById = (id: string) => {
+    const b = spec.blocks.find((x) => x.id === id.slice(0, id.indexOf(':')))!;
+    return stage.layout!.seats(b).find((x) => x.id === id)!;
+  };
+  const showSeatCard = (ids: string[]) => {
+    const seats = ids.map(seatById);
+    const sectorId = spec.blocks.find((b) => b.id === seats[0]!.blockId)!.sectorId;
+    current = { kind: 'seat', id: ids[0]!, sectorId, seats: ids };
+    const image = controller.captureView('seat', ids[0]!);
+    // upgrade: do Oeste Inferior para o Maracanã Mais, se houver lugares juntos lá
+    const upgrade =
+      sectorId === 'oeste-inferior' && bestSeats(spec, stage.layout!, av, 'maracana-mais', ids.length)
+        ? { label: 'Maracanã Mais', extra: (PRICE['maracana-mais'] ?? 0) - (PRICE['oeste-inferior'] ?? 0) }
+        : null;
+    ui.showSeatCard({ seats, sectorId, image, upgrade });
+  };
+  const sectorViewImage = (sectorId: string) => {
+    const pick = bestSeats(spec, stage.layout!, av, sectorId, 1);
+    return pick ? controller.captureView('seat', pick[0]!.id) : null;
+  };
+  const sheetFor = (n: NavTarget) =>
+    ui.showSheet(n.level, n.sectorId, n.sectorId ? av.sectors[n.sectorId]?.free : undefined, n.level === 'setor' && n.sectorId && spec.sectors.find((x) => x.id === n.sectorId)?.seatingRule === 'setorLivre' ? sectorViewImage(n.sectorId) : null);
+
+  ui.onQuantity = (q) => controller.setQuantity(q);
+  ui.onAuto = () => {
+    const sid = controller.state.sectorId;
+    const pick = sid && bestSeats(spec, stage.layout!, av, sid, ui.quantity);
+    if (!pick) return;
+    controller.selectSeats(pick.map((x) => x.id));
+    whenIdle(() => showSeatCard(pick.map((x) => x.id)));
+  };
+  ui.onUpgrade = () => {
+    const pick = bestSeats(spec, stage.layout!, av, 'maracana-mais', current?.seats?.length ?? 1);
+    if (!pick) return;
+    controller.selectSeats(pick.map((x) => x.id));
+    whenIdle(() => showSeatCard(pick.map((x) => x.id)));
+  };
+  ui.onOther = () => {
+    controller.clearSelection();
+    current = null;
+    sheetFor(controller.state);
+  };
+  ui.onKeep = () => showLabel('<div class="name">Lugar guardado</div><div class="detail">Reserva e compra simulada na fase 5</div>', window.innerWidth / 2, 120);
+  ui.onOpenView = () => {
+    if (!current) return;
+    controller.openSeatView('seat', current.id);
+    ui.showFullView('Sua vista');
+  };
+  ui.onBoxView = () => {
+    if (!current) return;
+    controller.openSeatView('box', current.id);
+    ui.showFullView('Vista do camarote', av.boxesSold[current.id] ? null : 'Escolher camarote');
+  };
+  ui.onCloseView = () => {
+    controller.closeSeatView();
+    ui.hideFullView();
+    whenIdle(() => (current?.kind === 'box' ? ui.showBoxCard(current.id, !!av.boxesSold[current.id], controller.captureView('box', current.id)) : current?.seats && showSeatCard(current.seats)));
+  };
+
+  const emitWithUI = (m: FromScene) => {
+    emit(m);
+    if (m.type === 'levelChanged') {
+      current = null;
+      ui.hideFullView();
+      // a folha do nível não cobre um card que abriu logo depois (cadeira ou camarote tocado)
+      whenIdle(() => !current && sheetFor(m.target));
+    } else if (m.type === 'seatTapped') showSeatCard(m.seatIds);
+    else if (m.type === 'seatUnavailableTapped') {
+      showLabel('<div class="name">Ocupada</div><div class="detail">Toque numa cadeira livre</div>', m.x, m.y);
+      window.setTimeout(() => (label.hidden = true), 1400);
+    } else if (m.type === 'boxTapped' && controller.state.level === 'setor') {
+      current = { kind: 'box', id: m.boxId, sectorId: m.sectorId };
+      ui.showBoxCard(m.boxId, !!av.boxesSold[m.boxId], controller.captureView('box', m.boxId));
+    }
+  };
+
+  controller = new SeatMapController(stage, canvas, { emit: emitWithUI, reducedMotion, sectorStates: states, availability: av });
   renderCrumbs({ level: 'estadio' });
   backBtn.onclick = () => controller.back();
   window.addEventListener('keydown', (e) => {
@@ -203,6 +293,30 @@ async function main() {
     },
     /** Se a câmera parou (fim de voo ou de gesto). */
     isIdle: () => !controller.isMoving,
+    /** Ponto de tela de um camarote. */
+    boxPoint(boxId: string) {
+      const a = stage.parts?.structure.boxes.get(boxId);
+      return a ? stage.project(a.position) : null;
+    },
+    /** Ponto de tela de uma cadeira livre (ou ocupada) perto do meio do bloco, para tocar nela. */
+    seatPoint(blockId: string, state: 0 | 1) {
+      const b = spec.blocks.find((x) => x.id === blockId)!;
+      const seats = stage.layout!.seats(b);
+      const st = av.blocks[blockId]!;
+      const mid = seats[Math.floor(seats.length * 0.45)]!;
+      let best = -1,
+        bd = Infinity;
+      seats.forEach((s, i) => {
+        if (st[i] !== state || s.kind !== 'comum') return;
+        const d = Math.abs(s.rowIndex - mid.rowIndex) * 3 + Math.abs(s.number - mid.number);
+        if (d < bd) {
+          bd = d;
+          best = i;
+        }
+      });
+      const s = seats[best]!;
+      return stage.project(new THREE.Vector3(s.v, s.h + 0.5, -s.u));
+    },
   });
 
   // fps medido por 2 s girando a câmera (só quando pedido: ?fps)
