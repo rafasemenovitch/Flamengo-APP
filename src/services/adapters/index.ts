@@ -1,4 +1,5 @@
 import type { StadiumMapService } from '@/services/stadium/StadiumMapService';
+import type { SeatMapService } from '@/services/seatmap/SeatMapService';
 import type { AssistantService } from './AssistantService';
 import type { BolaoService } from './BolaoService';
 import type { FlaTVService, NewsService, RecommendationService } from './ContentService';
@@ -33,6 +34,8 @@ export interface Services {
   stadium: StadiumService;
   /** Mapa 3D do estádio (Modo Maracanã). */
   venueMap: StadiumMapService;
+  /** Mapa 3D de compra (escolha do lugar). */
+  seatmap: SeatMapService;
   store: StoreService;
   membership: MembershipService;
   gamification: GamificationService;

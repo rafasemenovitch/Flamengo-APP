@@ -26,4 +26,6 @@ export {
   DEMO_SCENARIOS,
   type DemoLocation,
   type DemoScenario,
+  seatMapDemo,
+  type SeatMapDemoState,
 } from './mock';

@@ -8,6 +8,7 @@ import { createMockGamificationService } from './gamification';
 import { createMockMatchesService } from './matches';
 import { createMockAuthService, createMockProfileService } from './profile';
 import { withAccountProfile } from '@/services/supabase/profiles';
+import { createDemoSeatMapService } from '@/services/seatmap/DemoSeatMapAdapter';
 import { createDemoStadiumMapService } from '@/services/stadium/DemoStadiumAdapter';
 import { createMockStadiumService, createMockTicketsService } from './tickets';
 
@@ -19,6 +20,7 @@ export {
   type DemoLocation,
   type DemoScenario,
 } from './demoScenario';
+export { seatMapDemo, type SeatMapDemoState } from './seatmapDemo';
 
 export function createMockServices(): Services {
   const matches = createMockMatchesService();
@@ -52,5 +54,6 @@ export function createMockServices(): Services {
     profile,
     bolao: createMockBolaoService(),
     venueMap: createDemoStadiumMapService(),
+    seatmap: createDemoSeatMapService({ matches, tickets }),
   };
 }

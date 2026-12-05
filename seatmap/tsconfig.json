@@ -12,6 +12,13 @@
     "esModuleInterop": true,
     "resolveJsonModule": true
   },
-  "include": ["**/*.ts", "../src/services/seatmap/*.ts"],
+  "include": [
+    "**/*.ts",
+    "../src/services/seatmap/layout.ts",
+    "../src/services/seatmap/occupancy.ts",
+    "../src/services/seatmap/schema.ts",
+    "../src/services/seatmap/types.ts",
+    "../src/services/seatmap/colors.ts"
+  ],
   "exclude": ["build", "dev/build"]
 }

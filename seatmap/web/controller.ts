@@ -322,9 +322,7 @@ export class SeatMapController {
   captureView(kind: 'seat' | 'box', id: string) {
     const v = kind === 'seat' ? this.seatEye(id) : this.stage.parts?.structure.boxEye(id);
     if (!v) return null;
-    const url = this.stage.captureView(v.eye, v.target);
-    if (kind === 'seat') this.o.emit({ type: 'seatViewCaptured', seatId: id, imageDataUrl: url });
-    return url;
+    return this.stage.captureView(v.eye, v.target);
   }
 
   /** Vista do lugar em tela cheia, em 3D: a câmera vai ao olho do torcedor e dá para olhar em volta. */

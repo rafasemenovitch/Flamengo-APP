@@ -41,5 +41,7 @@ export function createLiveServices(): Services {
     venueMap: createDemoStadiumMapService(),
     // Até existir o SupabaseDailyGameAdapter, o jogo diário roda no aparelho.
     dailyGame: createLocalDailyGameService(),
+    // A bilheteria real (lugares e preços) entra aqui quando o clube integrar.
+    seatmap: notImplemented('seatmap'),
   };
 }

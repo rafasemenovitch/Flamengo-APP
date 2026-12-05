@@ -1,3 +1,4 @@
+import { useIsFocused } from '@react-navigation/native';
 import { useEffect } from 'react';
 
 import { useAlerts } from '@/design-system';
@@ -17,14 +18,16 @@ function isToday(iso: string) {
 /**
  * Pop-up de entrada com o mascote: em dia de jogo, convoca para o jogo e para
  * o palpite; nos outros dias, mostra quanto falta para o próximo prêmio.
- * Ao vivo ou depois do jogo não aparece (os avisos do jogo já falam por ele).
+ * Ao vivo ou depois do jogo não aparece (os avisos do jogo já falam por ele). Só com a Home na
+ * frente: se o app abre direto em outra tela (link para a compra, por exemplo), espera a volta à Home.
  */
 export function useWelcomePopup(match: MatchDetail | undefined) {
   const { showAlert } = useAlerts();
   const { profile, progress } = useAppState();
+  const focused = useIsFocused();
 
   useEffect(() => {
-    if (shown || !match || !profile || !progress) return;
+    if (shown || !focused || !match || !profile || !progress) return;
     if (match.status !== 'scheduled') return;
     const go = (name: string, params?: Record<string, string>) => () => navigateByName(name, params);
 
@@ -62,5 +65,5 @@ export function useWelcomePopup(match: MatchDetail | undefined) {
       });
     }, 900);
     return () => clearTimeout(timer);
-  }, [match, profile, progress, showAlert]);
+  }, [focused, match, profile, progress, showAlert]);
 }

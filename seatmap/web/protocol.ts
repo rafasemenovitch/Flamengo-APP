@@ -3,7 +3,21 @@
  * pelos dois lados. Toda a interface fora da cena (cabeçalho, breadcrumb, folhas, cards) é do app;
  * a cena só desenha, anima a câmera e avisa dos toques.
  */
+import type { Scenario } from '../../src/services/seatmap/occupancy';
 import type { StadiumSpec } from '../../src/services/seatmap/types';
+
+/**
+ * Ocupação da partida: a cena e o app calculam a mesma, determinística, a partir destes parâmetros
+ * (`src/services/seatmap/occupancy.ts`). Mensagens pequenas no lugar de 77 mil estados.
+ */
+export interface OccupancyParams {
+  matchId: string;
+  scenario: Scenario;
+  soldOut: string[];
+  classic: boolean;
+  /** Cadeiras já vendidas nesta sessão (compras do torcedor). */
+  taken?: string[];
+}
 
 export type Level = 'estadio' | 'setor' | 'bloco';
 export type Theme = 'escuro' | 'claro';
@@ -30,6 +44,7 @@ export type ToScene =
       /** Data e hora do jogo (ISO), para a posição do sol. */
       matchDate: string;
       sectorStates: Record<string, SectorSaleState>;
+      occupancy: OccupancyParams;
       reducedMotion?: boolean;
     }
   | { type: 'setSectorStates'; states: Record<string, SectorSaleState> }
@@ -43,17 +58,23 @@ export type ToScene =
   /** Destaque sem navegar (ex.: toque na lista de setores da folha). */
   | { type: 'highlight'; sectorId: string | null }
   // fase 4
-  | { type: 'setAvailability'; blocks: Record<string, number[]>; boxesSold: Record<string, boolean> }
+  | { type: 'setOccupancy'; occupancy: OccupancyParams; sectorStates: Record<string, SectorSaleState> }
+  | { type: 'setReducedMotion'; on: boolean }
   | { type: 'setQuantity'; quantity: number }
   | { type: 'selectSeats'; seatIds: string[] }
   | { type: 'clearSelection' }
   | { type: 'openSeatView'; seatId?: string; boxId?: string }
-  | { type: 'captureView'; seatId?: string; boxId?: string }
+  /** Foto do ponto de vista (cadeira ou camarote); volta em `viewCaptured`. */
+  | { type: 'captureView'; seatId?: string; boxId?: string; requestId: string }
+  | { type: 'selectBox'; boxId: string | null }
   | { type: 'closeSeatView' }
+  /** Depois da compra: voa até o lugar comprado e acende as cadeiras. */
   | { type: 'highlightTicket'; seatIds: string[] };
 
 /** Cena → app */
 export type FromScene =
+  /** A página carregou e espera o `init`. */
+  | { type: 'loaded' }
   | { type: 'ready'; ms: number }
   | { type: 'levelChanged'; target: NavTarget }
   /** `available` false: setor fora da venda ou esgotado (a cena não navega; o app explica). */
@@ -68,7 +89,7 @@ export type FromScene =
   | { type: 'seatTapped'; seatId: string; seatIds: string[]; partial: boolean }
   /** Toque numa ocupada: o app mostra "Ocupada" e vibra de leve, na posição (px). */
   | { type: 'seatUnavailableTapped'; seatId: string; x: number; y: number }
-  | { type: 'seatViewCaptured'; seatId: string; imageDataUrl: string }
+  | { type: 'viewCaptured'; requestId: string; imageDataUrl: string | null }
   | { type: 'seatViewOpened'; kind: 'seat' | 'box'; id: string }
   | { type: 'seatViewClosed' }
   | { type: 'perf'; fps: number; drawCalls: number; triangles: number }

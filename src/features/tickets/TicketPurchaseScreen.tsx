@@ -5,6 +5,8 @@ import { Alert, Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button, DemoBadge, ErrorState, Filters, Screen, Skeleton, Text, useTheme } from '@/design-system';
+import { SeatMapScreen } from '@/features/seatmap/SeatMapScreen';
+import { useSeatMapDemo } from '@/features/seatmap/useSeatMapDemo';
 import { StadiumMap } from '@/features/stadium/StadiumMap';
 import { useAsync } from '@/hooks/useAsync';
 import type { RootScreenProps } from '@/navigation/types';
@@ -15,8 +17,18 @@ import { formatCurrency, formatMatchDate } from '@/utils/format';
 const priceOf = (s: SectorOffer, t: TicketType) =>
   t === 'full' ? s.priceFull : t === 'half' ? s.priceHalf : s.priceMember;
 
+/**
+ * Compra de ingresso. Com a chave `seatMap3D` ligada (painel da demonstração), a escolha do lugar é
+ * o mapa 3D; desligada, a compra continua a de sempre, até a aprovação da troca (fase 6).
+ */
+export function TicketPurchaseScreen(props: RootScreenProps<'TicketPurchase'>) {
+  const { enabled } = useSeatMapDemo();
+  if (enabled) return <SeatMapScreen matchId={props.route.params.matchId} fallback={<LegacyTicketPurchase {...props} />} />;
+  return <LegacyTicketPurchase {...props} />;
+}
+
 /** Compra SIMULADA: setor (mapa ou lista) → tipo → quantidade → "Compra simulada". */
-export function TicketPurchaseScreen({ route }: RootScreenProps<'TicketPurchase'>) {
+function LegacyTicketPurchase({ route }: RootScreenProps<'TicketPurchase'>) {
   const { matchId } = route.params;
   const navigation = useNavigation();
   const { colors, layout, radius } = useTheme();

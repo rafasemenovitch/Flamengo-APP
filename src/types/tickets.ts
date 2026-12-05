@@ -27,6 +27,16 @@ export interface PurchaseRequest {
   sectorId: string;
   type: TicketType;
   quantity: number;
+  /**
+   * Mapa de compra (lugar escolhido): preço unitário, nome do setor, portão e o lugar de cada
+   * ingresso ("Bloco 102 · Fila S · Cadeira 15"). Sem eles, valem a tabela e o lugar padrão do setor.
+   */
+  unitPrice?: number;
+  sectorName?: string;
+  gate?: string;
+  seats?: string[];
+  /** Serviço extra somado a cada ingresso (Espaço Fla+). */
+  extraPerTicket?: number;
 }
 
 export interface Ticket {

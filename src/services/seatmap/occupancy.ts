@@ -222,3 +222,25 @@ export function nearestGroup(layout: StadiumLayout, av: Availability, spec: Stad
   });
   return best ? (best as { group: SeatPlace[] }).group : null;
 }
+
+/** Marca como ocupadas cadeiras já vendidas nesta sessão (compras do próprio torcedor). */
+export function applyTaken(spec: StadiumSpec, layout: StadiumLayout, av: Availability, seatIds: string[]) {
+  const byBlock = new Map<string, Set<string>>();
+  for (const id of seatIds) {
+    const b = id.slice(0, id.indexOf(':'));
+    byBlock.set(b, (byBlock.get(b) ?? new Set()).add(id));
+  }
+  for (const [blockId, ids] of byBlock) {
+    const block = spec.blocks.find((b) => b.id === blockId);
+    const st = av.blocks[blockId];
+    if (!block || !st) continue;
+    layout.seats(block).forEach((s, i) => {
+      if (ids.has(s.id) && st[i] === 0) {
+        st[i] = 1;
+        const sec = av.sectors[block.sectorId];
+        if (sec) sec.free--;
+      }
+    });
+  }
+  return av;
+}

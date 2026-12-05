@@ -11,6 +11,8 @@ export const haptic = {
   success: () => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined),
   /** Impacto forte: gol. */
   goal: () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => undefined),
+  /** Aviso: toque numa cadeira ocupada, reserva expirada. */
+  error: () => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => undefined),
   /** Toque médio: abrir painel escondido. */
   medium: () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => undefined),
 };

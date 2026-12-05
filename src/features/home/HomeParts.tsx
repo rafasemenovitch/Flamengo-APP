@@ -11,6 +11,7 @@ import type { FanProgress } from '@/types/gamification';
 import { formatNumber } from '@/utils/format';
 import { haptic } from '@/utils/haptics';
 import { CriaDemoControls } from '@/features/cria/DemoControls';
+import { SeatMapDemoControls } from '@/features/seatmap/DemoControls';
 import { DemoLocationPicker } from '@/features/maracana/DemoLocationPicker';
 
 function levelProgress(p: FanProgress) {
@@ -195,6 +196,7 @@ export function DemoControlsSheet({
                 );
               })}
               <MemberToggle />
+              <SeatMapDemoControls />
               <View style={{ marginTop: 12 }}>
                 <DemoLocationPicker />
               </View>

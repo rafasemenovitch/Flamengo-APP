@@ -12,13 +12,14 @@ import * as THREE from 'three';
 
 import type { StadiumLayout } from '../../../src/services/seatmap/layout';
 import type { Availability } from '../../../src/services/seatmap/occupancy';
+import { SEAT_ACCESSIBLE, SEAT_RESERVED } from '../../../src/services/seatmap/colors';
 import type { SeatPlace, StadiumSpec } from '../../../src/services/seatmap/types';
 import { hashString, toWorld } from '../world';
 
 /** Ocupada: a cor real apagada (menos cor e mais escura), para a livre se destacar sem o bloco escurecer. */
 const GREY = new THREE.Color('#7A7A80');
-const RESERVED = new THREE.Color('#9C9CA2');
-const ACCESSIBLE = new THREE.Color('#EDEFF2');
+const RESERVED = new THREE.Color(SEAT_RESERVED);
+const ACCESSIBLE = new THREE.Color(SEAT_ACCESSIBLE);
 const SELECTED = new THREE.Color('#C8102E');
 
 function seatGeometry(w: number) {

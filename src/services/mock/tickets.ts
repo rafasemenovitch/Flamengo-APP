@@ -30,11 +30,13 @@ export function createMockTicketsService(): TicketsService {
       if (!MATCH_SEEDS.some((m) => m.id === matchId)) throw new NotFoundError('Venda', matchId);
       return delay(saleFor(matchId));
     },
-    async purchase({ matchId, sectorId, type, quantity }) {
+    async purchase({ matchId, sectorId, type, quantity, unitPrice, sectorName, gate, seats, extraPerTicket }) {
       const offer = SECTOR_OFFERS.find((s) => s.sectorId === sectorId);
-      if (!offer) throw new NotFoundError('Setor', sectorId);
-      if (offer.availability === 'sold-out') throw new Error('Setor esgotado.');
-      const price = type === 'full' ? offer.priceFull : type === 'half' ? offer.priceHalf : offer.priceMember;
+      // o mapa de compra traz preço e lugar próprios (inclusive setores fora da tabela antiga)
+      if (!offer && unitPrice === undefined) throw new NotFoundError('Setor', sectorId);
+      if (offer && unitPrice === undefined && offer.availability === 'sold-out') throw new Error('Setor esgotado.');
+      const price =
+        (unitPrice ?? (type === 'full' ? offer!.priceFull : type === 'half' ? offer!.priceHalf : offer!.priceMember)) + (extraPerTicket ?? 0);
       const orderId = newId('DEMO');
       const tickets: Ticket[] = Array.from({ length: quantity }, (_, i) => {
         const id = newId('t');
@@ -42,12 +44,13 @@ export function createMockTicketsService(): TicketsService {
           id,
           matchId,
           sectorId,
-          sectorName: offer.name,
-          gate: offer.gate,
+          sectorName: sectorName ?? offer!.name,
+          gate: gate ?? offer!.gate,
           seat:
-            sectorId.includes('inf') || sectorId.includes('sup')
+            seats?.[i] ??
+            (sectorId.includes('inf') || sectorId.includes('sup')
               ? `Fila ${String.fromCharCode(70 + i)} · Cadeira ${10 + i}`
-              : 'Lugar livre no setor',
+              : 'Lugar livre no setor'),
           holderName: DEMO_FAN.name,
           type,
           price,
