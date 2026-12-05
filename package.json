@@ -12,7 +12,7 @@
     "lint": "expo lint",
     "format": "prettier --write \"src/**/*.{ts,tsx}\" App.tsx",
     "test": "jest",
-    "check": "tsc --noEmit && tsc -p map && tsc -p supabase/functions && expo lint && jest",
+    "check": "tsc --noEmit && tsc -p map && tsc -p seatmap && tsc -p supabase/functions && expo lint && jest",
     "publicar": "npx eas-cli@latest update --branch demo --environment preview --message \"Versão de demonstração\" --non-interactive",
     "api:db": "npx supabase@latest db push --remote",
     "api:deploy": "npx supabase@latest functions deploy sync-football --no-verify-jwt",
@@ -24,7 +24,11 @@
     "map:shots": "npm run map:build && tsx map/tools/shots.ts",
     "cria:data": "tsx tools/cria/wikipedia.ts && tsx tools/cria/build.ts && tsx tools/cria/schedule.ts",
     "cria:agenda": "tsx tools/cria/schedule.ts",
-    "map:onboarding": "npm run map:build && tsx map/tools/shots.ts onboarding"
+    "map:onboarding": "npm run map:build && tsx map/tools/shots.ts onboarding",
+    "seat:data": "tsx seatmap/tools/build-spec.ts && tsx seatmap/tools/build-surroundings.ts",
+    "seat:report": "esbuild seatmap/dev/report.ts --bundle --minify --target=es2020 --outdir=seatmap/dev/build --log-level=warning",
+    "seat:dev": "npm run seat:report && tsx seatmap/tools/serve.ts",
+    "seat:shots": "npm run seat:report && tsx seatmap/tools/shots.ts"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
@@ -75,7 +79,8 @@
     "react-native-web": "^0.21.4",
     "react-test-renderer": "^19.3.0",
     "tsx": "^4.23.15",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "zod": "4.6.7"
   },
   "jest": {
     "preset": "jest-expo",
