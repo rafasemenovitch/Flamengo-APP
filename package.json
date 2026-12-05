@@ -25,7 +25,7 @@
     "cria:data": "tsx tools/cria/wikipedia.ts && tsx tools/cria/build.ts && tsx tools/cria/schedule.ts",
     "cria:agenda": "tsx tools/cria/schedule.ts",
     "map:onboarding": "npm run map:build && tsx map/tools/shots.ts onboarding",
-    "seat:data": "tsx seatmap/tools/build-spec.ts && tsx seatmap/tools/build-surroundings.ts",
+    "seat:data": "tsx seatmap/tools/build-spec.ts",
     "seat:report": "esbuild seatmap/dev/report.ts seatmap/dev/main.ts --bundle --minify --target=es2020 --outdir=seatmap/dev/build --log-level=warning",
     "seat:dev": "npm run seat:report && tsx seatmap/tools/serve.ts",
     "seat:shots": "npm run seat:report && tsx seatmap/tools/shots.ts"

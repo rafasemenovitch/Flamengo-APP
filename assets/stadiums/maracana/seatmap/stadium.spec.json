@@ -9406,6 +9406,24 @@
   "confidence": "fonte_unica",
   "note": "Contornos do OSM; membrana de fibra de vidro com PTFE em anel de compressão e cabos (sbp). Alturas estimadas."
  },
+ "rim": {
+  "width": 3.2,
+  "color": "#F3F1EC",
+  "exterior": {
+   "color": "#D9D5CC",
+   "batter": 0.32,
+   "pilasters": 60
+  },
+  "source": [
+   "modoMaracana"
+  ],
+  "confidence": "estimado",
+  "note": "Acabamento da cena de compra (sem a cobertura): anel branco no topo e fachada baixa com as 60 pilastras dos eixos estruturais."
+ },
+ "scene": {
+  "roof": false,
+  "surroundings": false
+ },
  "columns": {
   "count": 60,
   "startAngle": 270,

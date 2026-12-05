@@ -5,13 +5,26 @@
     <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
     <title>Mapa de compra · dev</title>
     <style>
+      @font-face {
+        font-family: 'Anybody Display';
+        src: url('/assets/fonts/Anybody-W100-700.ttf') format('truetype');
+      }
+      @font-face {
+        font-family: 'Schibsted';
+        src: url('/assets/fonts/SchibstedGrotesk_400Regular.ttf') format('truetype');
+      }
+      @font-face {
+        font-family: 'Schibsted';
+        font-weight: 600;
+        src: url('/assets/fonts/SchibstedGrotesk_600SemiBold.ttf') format('truetype');
+      }
       html,
       body {
         margin: 0;
         height: 100%;
         overflow: hidden;
         background: #0a0a0b;
-        font: 12px/1.4 system-ui, -apple-system, sans-serif;
+        font: 12px/1.4 'Schibsted', system-ui, sans-serif;
         color: #f5f5f4;
       }
       #scene {
@@ -21,6 +34,49 @@
         height: 100%;
         display: block;
         touch-action: none;
+      }
+      /* etiqueta do setor: cartão compacto acima do ponto, com o ponto na cor de seleção */
+      #label {
+        position: fixed;
+        left: 0;
+        top: 0;
+        pointer-events: none;
+      }
+      #label .card {
+        position: absolute;
+        left: 0;
+        bottom: 14px;
+        transform: translateX(-50%);
+        padding: 10px 14px 11px;
+        background: var(--card);
+        color: var(--ink);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        white-space: nowrap;
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+      }
+      #label .name {
+        font: 19px/22px 'Anybody Display', sans-serif;
+        letter-spacing: 0.2px;
+      }
+      #label .detail {
+        margin-top: 3px;
+        font: 13px/18px 'Schibsted', sans-serif;
+        color: var(--ink2);
+      }
+      #label .detail b {
+        font-weight: 600;
+        color: var(--ink);
+      }
+      #label .dot {
+        position: absolute;
+        left: -5px;
+        top: -5px;
+        width: 10px;
+        height: 10px;
+        border-radius: 5px;
+        background: #c8102e;
+        box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.9);
       }
       #panel {
         position: fixed;
@@ -53,16 +109,18 @@
   </head>
   <body>
     <canvas id="scene"></canvas>
+    <div id="label" hidden></div>
     <div id="panel">
-      <button data-luz="dia">Dia</button>
-      <button data-luz="noite">Noite</button>
-      <button data-q="alto">Alto</button>
-      <button data-q="baixo">Baixo</button>
-      <button data-cam="aerea">Aérea</button>
-      <button data-cam="alta">Alta</button>
-      <button data-cam="perto">Perto</button>
-      <button data-cam="baixa">Baixa</button>
-      <button data-cam="dentro">Dentro</button>
+      <button data-set="luz=dia">Dia</button>
+      <button data-set="luz=noite">Noite</button>
+      <button data-set="tema=escuro">Escuro</button>
+      <button data-set="tema=claro">Claro</button>
+      <button data-set="q=alto">Alto</button>
+      <button data-set="q=baixo">Baixo</button>
+      <button data-set="cam=aerea">Aérea</button>
+      <button data-set="cam=perto">Perto</button>
+      <button data-set="cam=dentro">Dentro</button>
+      <button data-set="destaque=oeste-inferior">Destaque</button>
       <span id="perf"></span>
     </div>
     <script src="./build/main.js"></script>

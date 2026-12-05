@@ -1471,5 +1471,22 @@
    ]
   }
  },
- "defaultVisitorPreset": "padrao"
+ "defaultVisitorPreset": "padrao",
+ "rim": {
+  "width": 2.6,
+  "color": "#ECEDEF",
+  "exterior": {
+   "color": "#C9CBD0",
+   "batter": 0.2,
+   "pilasters": 36
+  },
+  "source": [
+   "planta-teste"
+  ],
+  "confidence": "estimado"
+ },
+ "scene": {
+  "roof": false,
+  "surroundings": false
+ }
 }

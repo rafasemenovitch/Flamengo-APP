@@ -5,9 +5,9 @@
  */
 import * as THREE from 'three';
 
-import { buildingMaterial, groundMaterial } from '../materials';
-import type { Quality } from '../quality';
-import { MeshBuilder, hash1, toWorld } from '../world';
+import { buildingMaterial, groundMaterial } from './materials';
+import type { Quality } from '../../quality';
+import { MeshBuilder, hash1, toWorld } from '../../world';
 
 type P = [number, number];
 export interface Surroundings {

@@ -12,6 +12,10 @@ export interface SeatPalette {
   colors: string[];
   front: number[];
   back: number[];
+  /** Branco do acabamento (divisórias entre setores). */
+  white?: string;
+  /** Cor de seleção do app (destaque de setor). */
+  highlight?: string;
 }
 
 const CONCRETE = new THREE.Color('#C9C4B9');
@@ -30,6 +34,11 @@ export function bowlMaterial(p: SeatPalette) {
     uBack: { value: vec4(p.back) },
     uConcrete: { value: CONCRETE.clone() },
     uConcreteDark: { value: CONCRETE_DARK.clone() },
+    uWhite: { value: new THREE.Color(p.white ?? '#F3F1EC') },
+    uPremiumFloor: { value: new THREE.Color('#4A4A50') },
+    /** Setor em destaque (índice na especificação; −1 = nenhum) e a cor de seleção do app. */
+    uHighlight: { value: -1 },
+    uHighlightColor: { value: new THREE.Color(p.highlight ?? '#C8102E') },
   };
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -37,15 +46,16 @@ export function bowlMaterial(p: SeatPalette) {
       .replace(
         '#include <common>',
         `#include <common>
-attribute vec4 aSeat; attribute vec3 aVom; attribute float aAO; attribute float aSeed;
-varying vec4 vSeat; varying vec3 vVom; varying float vAO; varying float vSeed;`
+attribute vec4 aSeat; attribute vec3 aVom; attribute float aAO; attribute float aSeed; attribute vec2 aSector; attribute vec4 aEdge;
+varying vec4 vSeat; varying vec3 vVom; varying float vAO; varying float vSeed; varying vec2 vSector; varying vec4 vEdge;`
       )
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvSeat = aSeat; vVom = aVom; vAO = aAO; vSeed = aSeed;`);
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvSeat = aSeat; vVom = aVom; vAO = aAO; vSeed = aSeed; vSector = aSector; vEdge = aEdge;`);
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
         `#include <common>
-varying vec4 vSeat; varying vec3 vVom; varying float vAO; varying float vSeed;
+varying vec4 vSeat; varying vec3 vVom; varying float vAO; varying float vSeed; varying vec2 vSector; varying vec4 vEdge;
+uniform vec3 uWhite; uniform vec3 uPremiumFloor; uniform float uHighlight; uniform vec3 uHighlightColor;
 uniform vec3 uPal[4]; uniform vec4 uFront; uniform vec4 uBack; uniform vec3 uConcrete; uniform vec3 uConcreteDark;
 float seatHash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
 vec4 seatWeights() { vec4 w = mix(uFront, uBack, clamp(vSeat.w, 0.0, 1.0)); return w / max(1e-4, w.x + w.y + w.z + w.w); }
@@ -65,7 +75,11 @@ float gSeatMask = 0.0; float gLocalAO = 1.0;`
   float su = vSeat.x;
   vec3 col;
   float dSu = fwidth(su); float dRow = fwidth(rowc);
-  if (vSeat.z < 0.5) {
+  vec3 floorC = vSector.y > 0.5 ? uPremiumFloor : uConcrete;
+  if (vSeat.z > 1.5) {
+    // divisória entre setores: faixa branca fina
+    col = uWhite * (f < 0.5 ? 1.0 : 0.9);
+  } else if (vSeat.z < 0.5) {
     // escada entre blocos: concreto com a quina de cada degrau
     float stepEdge = f < 0.5 ? 1.0 : 0.8;
     col = uConcrete * stepEdge * (0.92 + 0.08 * seatHash(vec3(floor(su * 2.0), r, 3.0)));
@@ -79,7 +93,7 @@ float gSeatMask = 0.0; float gLocalAO = 1.0;`
     if (f < 0.5) {
       float t = f * 2.0;
       float pan = smoothstep(0.34 - dRow * 2.0, 0.38 + dRow * 2.0, t);
-      col = mix(uConcrete, seatCol * 0.82, pan);
+      col = mix(floorC, seatCol * 0.82, pan);
       gSeatMask = pan * inSeat;
       gLocalAO = mix(1.0, 0.7, smoothstep(0.7, 1.0, t));
     } else {
@@ -89,11 +103,12 @@ float gSeatMask = 0.0; float gLocalAO = 1.0;`
       gSeatMask = back * inSeat;
       gLocalAO = mix(0.75, 1.0, t);
     }
-    // de longe: mosqueado por grupos de cadeiras (como nas fotos aéreas), depois a média
-    vec3 group = seatColor(floor(su / 5.0) * 5.0 + 0.5, floor(r / 2.0) * 2.0 + 0.5);
-    vec3 avg = mix(uConcrete, seatAverage(), 0.86);
-    float veryFar = smoothstep(0.9, 3.0, max(dSu / 5.0, dRow));
-    vec3 mottled = mix(mix(uConcrete, group, 0.86), avg, veryFar);
+    // de longe: a cor média da faixa (gradiente amarelo → azul pela profundidade), com um
+    // mosqueado leve por grupos de cadeiras; assim os blocos e setores ficam legíveis
+    vec3 group = seatColor(floor(su / 6.0) * 6.0 + 0.5, floor(r / 3.0) * 3.0 + 0.5);
+    vec3 avg = mix(floorC, seatAverage(), 0.86);
+    float veryFar = smoothstep(0.6, 2.2, max(dSu / 6.0, dRow));
+    vec3 mottled = mix(mix(mix(floorC, group, 0.86), avg, 0.55), avg, veryFar);
     col = mix(col, mottled, far);
     gSeatMask = mix(gSeatMask, 0.6, far);
     gLocalAO = mix(gLocalAO, 0.88, far);
@@ -102,7 +117,23 @@ float gSeatMask = 0.0; float gLocalAO = 1.0;`
       col = f < 0.5 ? uConcrete * 0.9 : vec3(0.025);
       gSeatMask = 0.0;
     }
+    // linhas com largura mínima em pixels: blocos (concreto claro) e setores (branco)
+    float ew = max(0.4, dSu * 1.4);
+    float dStart = su, dEnd = vEdge.x - su;
+    float lS = 1.0 - smoothstep(ew * 0.55, ew, dStart);
+    float lE = 1.0 - smoothstep(ew * 0.55, ew, dEnd);
+    float blockLine = max(lS * step(0.5, vEdge.y), lE * step(0.5, vEdge.z));
+    float sectorLine = max(lS * step(1.5, vEdge.y), lE * step(1.5, vEdge.z));
+    col = mix(col, uConcrete * 1.08, blockLine * 0.8);
+    col = mix(col, uWhite, sectorLine);
+    // contorno de cada anel: frente da primeira fileira e fundo da última
+    float rw = max(0.12, dRow * 1.4);
+    float ringLine = max(1.0 - smoothstep(rw * 0.55, rw, rowc), 1.0 - smoothstep(rw * 0.55, rw, vEdge.w - rowc));
+    col = mix(col, uWhite, ringLine);
+    gSeatMask *= 1.0 - max(sectorLine, ringLine);
   }
+  // destaque do setor escolhido: cor de seleção do app sobre as cadeiras
+  if (uHighlight >= 0.0 && abs(vSector.x - uHighlight) < 0.5) col = mix(col, uHighlightColor, 0.74) * 1.12;
   diffuseColor.rgb = col;
 }`
       )
@@ -123,7 +154,7 @@ roughnessFactor = mix(0.92, 0.42, gSeatMask);`
       );
   };
   m.customProgramCacheKey = () => 'seatmap-bowl';
-  return m;
+  return Object.assign(m, { userData: { uniforms } });
 }
 
 /** Concreto e estrutura: a oclusão assada vem nas cores dos vértices. */
@@ -158,49 +189,4 @@ export function glassMaterial() {
 
 export function steelMaterial(color = '#3A3D42') {
   return new THREE.MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.6 });
-}
-
-/** Superfícies do entorno, com a cor por vértice (variação e oclusão). */
-export function groundMaterial() {
-  return new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.96, metalness: 0, vertexColors: true, side: THREE.DoubleSide });
-}
-
-/**
- * Prédios do entorno: volumes claros. À noite, janelas acesas ao acaso (emissivo no shader,
- * só nas paredes), sem textura nenhuma.
- */
-export function buildingMaterial() {
-  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0, vertexColors: true });
-  const uniforms = { uNight: { value: 0 } };
-  m.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWorldPos; varying vec3 vWorldNormal;')
-      .replace(
-        '#include <worldpos_vertex>',
-        '#include <worldpos_vertex>\nvWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vWorldNormal = normalize(mat3(modelMatrix) * objectNormal);'
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-varying vec3 vWorldPos; varying vec3 vWorldNormal; uniform float uNight;
-float bHash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }`
-      )
-      .replace(
-        '#include <emissivemap_fragment>',
-        `#include <emissivemap_fragment>
-if (uNight > 0.0 && abs(vWorldNormal.y) < 0.5) {
-  vec2 a = abs(vWorldNormal.x) > abs(vWorldNormal.z) ? vWorldPos.zy : vWorldPos.xy;
-  vec2 cell = floor(vec2(a.x / 3.2, a.y / 3.2));
-  vec2 in_ = fract(vec2(a.x / 3.2, a.y / 3.2));
-  float win = step(0.22, in_.x) * step(in_.x, 0.78) * step(0.3, in_.y) * step(in_.y, 0.8);
-  float lit = step(0.62, bHash(vec3(cell, floor(vWorldPos.x * 0.05 + vWorldPos.z * 0.07))));
-  float warm = bHash(vec3(cell.yx, 9.0));
-  totalEmissiveRadiance += uNight * win * lit * mix(vec3(1.0, 0.78, 0.5), vec3(0.85, 0.9, 1.0), warm) * 1.6 * step(0.5, a.y);
-}`
-      );
-  };
-  m.customProgramCacheKey = () => 'seatmap-building';
-  return Object.assign(m, { userData: { uniforms } });
 }

@@ -3,21 +3,21 @@
  * prédios (volumes) e árvores, em metros no referencial do gramado.
  *
  * Fonte: OpenStreetMap (Overpass), © OpenStreetMap contributors, licença ODbL. A consulta
- * bruta fica em seatmap/tools/sources/osm-entorno-<estádio>.json para o build ser reproduzível.
+ * bruta fica em dados/osm-entorno-<estádio>.json (nesta pasta) para o build ser reproduzível.
  *
- * Uso: npx tsx seatmap/tools/build-surroundings.ts [--fetch]
+ * Uso: npx tsx seatmap/web/arquivo/entorno/build-surroundings.ts [--fetch]
  *   --fetch baixa de novo do Overpass (só quando quiser atualizar o entorno).
  */
 import fs from 'node:fs';
 import path from 'node:path';
 
-const ROOT = path.resolve(__dirname, '../..');
+const ROOT = path.resolve(__dirname, '../../../..');
 const ID = 'maracana';
-const RAW = path.join(__dirname, 'sources', `osm-entorno-${ID}.json`);
+const RAW = path.join(__dirname, 'dados', `osm-entorno-${ID}.json`);
 /** Picos com altitude (relevo distante, ex.: maciço da Tijuca), numa caixa de ~15 km. */
-const PEAKS = path.join(__dirname, 'sources', `osm-relevo-${ID}.json`);
+const PEAKS = path.join(__dirname, 'dados', `osm-relevo-${ID}.json`);
 const PEAK_RADIUS = 15000;
-const OUT = path.join(ROOT, 'assets/stadiums', ID, 'seatmap', 'surroundings.json');
+const OUT = path.join(__dirname, 'dados', `surroundings-${ID}.json`);
 const venue = JSON.parse(fs.readFileSync(path.join(ROOT, 'assets/stadiums', ID, 'venue.json'), 'utf8'));
 
 /** Raio (m) do entorno a partir do centro do gramado; o estádio em si fica de fora (< STADIUM_R). */

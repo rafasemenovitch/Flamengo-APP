@@ -18,10 +18,12 @@ const smooth = (a: number, b: number, x: number) => {
 
 /** Altura aproximada da face de baixo da membrana em (φ, r): sem o caimento dos gomos. */
 function roofUnderside(spec: StadiumSpec, phi: number, r: number) {
-  const a = shapeRadius(spec.roof.inner, phi),
-    b = shapeRadius(spec.roof.outer, phi);
+  const roof = spec.scene.roof ? spec.roof : undefined;
+  if (!roof) return Infinity;
+  const a = shapeRadius(roof.inner, phi),
+    b = shapeRadius(roof.outer, phi);
   const t = Math.min(1, Math.max(0, (r - a) / (b - a)));
-  return spec.roof.innerHeight + (spec.roof.outerHeight - spec.roof.innerHeight) * t ** 0.85 - 0.9;
+  return roof.innerHeight + (roof.outerHeight - roof.innerHeight) * t ** 0.85 - 0.9;
 }
 
 export class AmbientOcclusion {
@@ -32,8 +34,11 @@ export class AmbientOcclusion {
   /** Fração da luz do céu que chega ao ponto (φ, r, h): cobertura e anéis suspensos por cima. */
   at(phi: number, r: number, h: number, selfTier?: string) {
     let ao = 1;
-    const rin = shapeRadius(this.spec.roof.inner, phi);
-    if (r > rin) ao *= 1 - 0.34 * smooth(0, 24, r - rin);
+    const roof = this.spec.scene.roof ? this.spec.roof : undefined;
+    if (roof) {
+      const rin = shapeRadius(roof.inner, phi);
+      if (r > rin) ao *= 1 - 0.34 * smooth(0, 24, r - rin);
+    }
     for (const t of this.spec.tiers) {
       if (t.id === selfTier || t.frontHeight < h + 1.8) continue;
       if (t.span && !inSpan(t.span, phi)) continue;
@@ -64,7 +69,7 @@ function inwardNormal(layout: StadiumLayout, tierId: string, phi: number, out = 
   return out;
 }
 
-type Segment = { kind: 'seats' | 'stair'; from: number; len: number; dir: 'cw' | 'ccw'; block?: Block };
+type Segment = { kind: 'seats' | 'stair' | 'divider'; from: number; len: number; dir: 'cw' | 'ccw'; block?: Block };
 
 /** Divide a faixa do anel em trechos de cadeiras (um por bloco) e de escada (entre blocos). */
 function segmentsOf(spec: StadiumSpec, layout: StadiumLayout, tier: Tier): Segment[] {
@@ -84,7 +89,10 @@ function segmentsOf(spec: StadiumSpec, layout: StadiumLayout, tier: Tier): Segme
     const hb = prev ? halfDeg(prev.stairsAfter, b.span.from) : 0;
     const ha = i < blocks.length - 1 || full ? halfDeg(b.stairsAfter, b.span.to) : 0;
     segs.push({ kind: 'seats', from: s + hb, len: Math.max(0.05, e - ha - (s + hb)), dir: span.dir, block: b });
-    if (ha > 0) segs.push({ kind: 'stair', from: e - ha, len: 2 * ha, dir: span.dir });
+    // entre setores diferentes: divisória branca fina; entre blocos do mesmo setor: escada
+    const next = i < blocks.length - 1 ? blocks[i + 1]! : full ? blocks[0]! : undefined;
+    const kind = next && next.sectorId !== b.sectorId ? 'divider' : 'stair';
+    if (ha > 0) segs.push({ kind, from: e - ha, len: 2 * ha, dir: span.dir });
   });
   if (!blocks.length) segs.push({ kind: 'stair', from: 0, len: total, dir: span.dir });
   // converte "distância ao longo da faixa" de volta para φ
@@ -104,21 +112,35 @@ export function buildBowl(spec: StadiumSpec, layout: StadiumLayout, q: Quality):
   const tiers = new Map<string, THREE.Mesh>();
   const ao = new AmbientOcclusion(spec, layout);
   const concrete = new MeshBuilder({ color: 3 });
-  const grey = (v: number) => ({ color: [v, v, v] });
+  // concreto (tom quente) e branco do acabamento, com a oclusão multiplicada
+  const grey = (v: number) => ({ color: [0.76 * v, 0.745 * v, 0.705 * v] });
+  const whiteC = new THREE.Color(spec.rim.color);
+  const whiteT = (v: number) => ({ color: [whiteC.r * v, whiteC.g * v, whiteC.b * v] });
+  const sectorIndex = new Map(spec.sectors.map((x, i) => [x.id, i]));
+  const premium = new Set(spec.sectors.filter((x) => x.kind === 'premium').map((x) => x.id));
   const tmp = new THREE.Vector3();
   const sw = spec.seat.width;
 
   for (const tier of spec.tiers) {
     const mix = spec.seat.mix[tier.id] ?? Object.values(spec.seat.mix)[0]!;
-    const mat = bowlMaterial({ colors: spec.seat.palette.map((p) => p.color), front: mix.front, back: mix.back });
-    const mb = new MeshBuilder({ aSeat: 4, aVom: 3, aAO: 1, aSeed: 1 });
+    const mat = bowlMaterial({ colors: spec.seat.palette.map((p) => p.color), front: mix.front, back: mix.back, white: spec.rim.color });
+    const mb = new MeshBuilder({ aSeat: 4, aVom: 3, aAO: 1, aSeed: 1, aSector: 2, aEdge: 4 });
     const up = new THREE.Vector3(0, 1, 0);
     const R = tier.rows;
     const rowH = (r: number) => layout.rowHeight(tier, r);
     const rowR = (r: number, phi: number) => layout.front(tier.id, phi) + layout.rowOffset(tier, r);
 
-    for (const seg of segmentsOf(spec, layout, tier)) {
-      const n = seg.kind === 'stair' ? 2 : Math.max(2, Math.ceil(seg.len / q.angularStep));
+    const segs = segmentsOf(spec, layout, tier);
+    // tipo de borda de cada trecho de cadeiras: 1 = escada (bloco), 2 = divisória ou fim do anel (setor)
+    const edgeType = (k: number) => {
+      const o = segs[k];
+      return !o ? 2 : o.kind === 'stair' ? 1 : o.kind === 'divider' ? 2 : 0;
+    };
+    for (const [si, seg] of segs.entries()) {
+      const startType = edgeType(tier.span ? si - 1 : (si - 1 + segs.length) % segs.length);
+      const endType = edgeType(tier.span ? si + 1 : (si + 1) % segs.length);
+      const n = seg.kind !== 'seats' ? 2 : Math.max(2, Math.ceil(seg.len / q.angularStep));
+      const sec = seg.block ? [sectorIndex.get(seg.block.sectorId) ?? -1, premium.has(seg.block.sectorId) ? 1 : 0] : [-1, 0];
       const phis = Array.from({ length: n + 1 }, (_, i) => segAt(seg, i / n));
       const seed = seg.block ? hashString(seg.block.id) : 0;
       // comprimento de arco acumulado por fileira (centro do assento), para numerar as cadeiras
@@ -147,7 +169,7 @@ export function buildBowl(spec: StadiumSpec, layout: StadiumLayout, q: Quality):
             su1 = (arcs[r]![i + 1]! - pad) / sw;
           const vomU = vom ? (L * vom.at - pad) / sw : -1;
           const vomHalf = vom ? vom.width / 2 / sw + 0.5 : 0;
-          const kind = seg.kind === 'seats' ? 1 : 0;
+          const kind = seg.kind === 'seats' ? 1 : seg.kind === 'divider' ? 2 : 0;
           const tt = R > 1 ? r / (R - 1) : 0;
           const ra0 = rowR(r, p0),
             rb0 = rowR(r, p0) + tier.rowDepth,
@@ -162,6 +184,8 @@ export function buildBowl(spec: StadiumSpec, layout: StadiumLayout, q: Quality):
             aVom: [vomU, vomRow, vomHalf],
             aAO: [a],
             aSeed: [seed],
+            aSector: sec,
+            aEdge: [nSeats, startType, endType, R],
           });
           // piso do degrau (rc de r a r+0,5)
           mb.quad(
@@ -217,14 +241,14 @@ export function buildBowl(spec: StadiumSpec, layout: StadiumLayout, q: Quality):
       concrete.quad(
         [polarWorld(p0, f0, wallBottom), polarWorld(p1, f1, wallBottom), polarWorld(p1, f1, wallTop), polarWorld(p0, f0, wallTop)],
         [nIn0, nIn1, nIn1, nIn0],
-        [grey(a0 * 0.92), grey(a1 * 0.92), grey(a1), grey(a0)]
+        isGround ? [grey(a0 * 0.92), grey(a1 * 0.92), grey(a1), grey(a0)] : [whiteT(a0 * 0.9), whiteT(a1 * 0.9), whiteT(a1), whiteT(a0)]
       );
-      // topo da mureta e face de trás (sobre a fileira A)
+      // topo da mureta (branco: desenha o contorno de cada anel visto de cima) e face de trás
       const fw = 0.25;
       concrete.quad(
         [polarWorld(p0, f0, wallTop), polarWorld(p1, f1, wallTop), polarWorld(p1, f1 + fw, wallTop), polarWorld(p0, f0 + fw, wallTop)],
         new THREE.Vector3(0, 1, 0),
-        [grey(a0), grey(a1), grey(a1), grey(a0)]
+        [whiteT(a0), whiteT(a1), whiteT(a1), whiteT(a0)]
       );
       concrete.quad(
         [polarWorld(p0, f0 + fw, wallTop), polarWorld(p1, f1 + fw, wallTop), polarWorld(p1, f1 + fw, tier.frontHeight), polarWorld(p0, f0 + fw, tier.frontHeight)],
@@ -281,7 +305,7 @@ export function buildBowl(spec: StadiumSpec, layout: StadiumLayout, q: Quality):
   }
 
   const cg = concrete.build();
-  const cm = new THREE.Mesh(cg, Object.assign(concreteMaterial(), { side: THREE.DoubleSide }));
+  const cm = new THREE.Mesh(cg, Object.assign(concreteMaterial('#FFFFFF'), { side: THREE.DoubleSide }));
   cm.name = 'bowl-concrete';
   cm.castShadow = true;
   cm.receiveShadow = true;

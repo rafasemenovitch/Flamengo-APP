@@ -23,8 +23,18 @@ const Provenance = {
 
 /** Contorno fechado em planta, centrado na origem. */
 export const ShapeSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('superellipse'), a: z.number().positive(), b: z.number().positive(), n: z.number().min(1) }),
-  z.object({ kind: z.literal('roundedRect'), a: z.number().positive(), b: z.number().positive(), r: z.number().min(0) }),
+  z.object({
+    kind: z.literal('superellipse'),
+    a: z.number().positive(),
+    b: z.number().positive(),
+    n: z.number().min(1),
+  }),
+  z.object({
+    kind: z.literal('roundedRect'),
+    a: z.number().positive(),
+    b: z.number().positive(),
+    r: z.number().min(0),
+  }),
   /** Raio por ângulo: `radii[i]` vale em φ = i·360/radii.length (interpolação linear). */
   z.object({ kind: z.literal('radial'), radii: z.array(z.number().positive()).min(8) }),
 ]);
@@ -107,7 +117,9 @@ export const BlockSchema = z.object({
     start: z.number().int().min(0),
   }),
   /** Vomitórios: entrada pela fileira `row` (cadeiras dessa e da fileira seguinte somem na largura). */
-  vomitories: z.array(z.object({ at: z.number().min(0).max(1), row: z.number().int().positive(), width: z.number().positive() })),
+  vomitories: z.array(
+    z.object({ at: z.number().min(0).max(1), row: z.number().int().positive(), width: z.number().positive() })
+  ),
   ...Provenance,
 });
 
@@ -147,7 +159,11 @@ export const StadiumSpecSchema = z.object({
     runoff: z.object({ ends: z.number().min(0), sides: z.number().min(0) }),
     /** Faixas de corte ao longo do comprimento. */
     stripes: z.number().int().positive(),
-    goal: z.object({ width: z.number().positive(), height: z.number().positive(), depth: z.number().positive() }),
+    goal: z.object({
+      width: z.number().positive(),
+      height: z.number().positive(),
+      depth: z.number().positive(),
+    }),
     benches: z.array(z.object({ u: z.number(), v: z.number(), length: z.number().positive() })),
     ...Provenance,
   }),
@@ -169,19 +185,41 @@ export const StadiumSpecSchema = z.object({
     mix: z.record(z.string(), z.object({ front: z.array(z.number()), back: z.array(z.number()) })),
     ...Provenance,
   }),
-  roof: z.object({
-    /** Abertura central (contorno interno da membrana). */
-    inner: ShapeSchema,
-    /** Borda externa (anel de compressão). */
-    outer: ShapeSchema,
-    /** Altura da borda externa e da interna (m). */
-    outerHeight: z.number().positive(),
-    innerHeight: z.number().positive(),
-    ribs: z.number().int().min(0),
-    membrane: z.object({ color: z.string(), translucency: z.number().min(0).max(1) }),
+  /** Cobertura real (opcional; desligada na cena de compra por `scene.roof`). */
+  roof: z
+    .object({
+      /** Abertura central (contorno interno da membrana). */
+      inner: ShapeSchema,
+      /** Borda externa (anel de compressão). */
+      outer: ShapeSchema,
+      /** Altura da borda externa e da interna (m). */
+      outerHeight: z.number().positive(),
+      innerHeight: z.number().positive(),
+      ribs: z.number().int().min(0),
+      membrane: z.object({ color: z.string(), translucency: z.number().min(0).max(1) }),
+      ...Provenance,
+    })
+    .optional(),
+  /**
+   * Acabamento do topo da arquibancada na cena de compra: anel branco fino acompanhando o fundo
+   * dos anéis e fachada externa baixa descendo até o chão (o estádio não parece cortado).
+   */
+  rim: z.object({
+    width: z.number().positive(),
+    color: z.string(),
+    /** Fachada externa: inclinação para fora (m de recuo por m de altura) e pilastras. */
+    exterior: z.object({ color: z.string(), batter: z.number().min(0), pilasters: z.number().int().min(0) }),
     ...Provenance,
   }),
-  columns: z.object({ count: z.number().int().min(0), startAngle: z.number(), width: z.number(), depth: z.number(), ...Provenance }),
+  /** O que entra na cena de compra. Cobertura e entorno ficam desligados (a arquibancada aberta). */
+  scene: z.object({ roof: z.boolean(), surroundings: z.boolean() }),
+  columns: z.object({
+    count: z.number().int().min(0),
+    startAngle: z.number(),
+    width: z.number(),
+    depth: z.number(),
+    ...Provenance,
+  }),
   ledBoards: z.object({ offset: z.number(), height: z.number().positive(), ...Provenance }),
   floodlights: z.object({ count: z.number().int().min(0), ...Provenance }),
   /** Telões: posição angular e tamanho, presos sob a cobertura. */
@@ -201,19 +239,26 @@ export function parseStadiumSpec(data: unknown) {
   const sectors = new Set(spec.sectors.map((s) => s.id));
   const problems: string[] = [];
   for (const t of spec.tiers)
-    if ('offsetFrom' in t.front && !tiers.has(t.front.offsetFrom)) problems.push(`anel ${t.id}: offsetFrom desconhecido`);
+    if ('offsetFrom' in t.front && !tiers.has(t.front.offsetFrom))
+      problems.push(`anel ${t.id}: offsetFrom desconhecido`);
   for (const b of spec.blocks) {
     if (!tiers.has(b.tierId)) problems.push(`bloco ${b.id}: anel ${b.tierId} desconhecido`);
     if (!sectors.has(b.sectorId)) problems.push(`bloco ${b.id}: setor ${b.sectorId} desconhecido`);
   }
-  for (const x of spec.boxes) if (!sectors.has(x.sectorId)) problems.push(`camarote ${x.id}: setor desconhecido`);
+  for (const x of spec.boxes)
+    if (!sectors.has(x.sectorId)) problems.push(`camarote ${x.id}: setor desconhecido`);
   for (const [k, p] of Object.entries(spec.visitorPresets))
-    for (const s of p.sectorIds) if (!sectors.has(s)) problems.push(`visitante ${k}: setor ${s} desconhecido`);
+    for (const s of p.sectorIds)
+      if (!sectors.has(s)) problems.push(`visitante ${k}: setor ${s} desconhecido`);
   if (!spec.visitorPresets[spec.defaultVisitorPreset]) problems.push('defaultVisitorPreset desconhecido');
   const ids = spec.blocks.map((b) => b.id);
   if (new Set(ids).size !== ids.length) problems.push('ids de bloco repetidos');
   for (const s of spec.sectors)
-    if (s.seatingRule === 'assentoMarcado' && !spec.blocks.some((b) => b.sectorId === s.id) && s.kind !== 'camarote')
+    if (
+      s.seatingRule === 'assentoMarcado' &&
+      !spec.blocks.some((b) => b.sectorId === s.id) &&
+      s.kind !== 'camarote'
+    )
       problems.push(`setor ${s.id}: assento marcado sem blocos`);
   if (problems.length) throw new Error(`Especificação ${spec.id} inválida:\n- ${problems.join('\n- ')}`);
   return spec;

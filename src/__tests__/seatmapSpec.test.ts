@@ -48,32 +48,48 @@ describe('especificação do Maracanã', () => {
 
   it('posiciona os lugares especiais do manual', () => {
     const b104 = maracana.blocks.find((b) => b.id === '104')!;
-    const kinds = layout.seats(b104).reduce<Record<string, number>>((acc, s) => ({ ...acc, [s.kind]: (acc[s.kind] ?? 0) + 1 }), {});
+    const kinds = layout
+      .seats(b104)
+      .reduce<Record<string, number>>((acc, s) => ({ ...acc, [s.kind]: (acc[s.kind] ?? 0) + 1 }), {});
     expect(kinds).toMatchObject({ obeso: 8, acompanhanteObeso: 8, cadeirante: 4, acompanhanteCadeirante: 4 });
   });
 
   it('usa os mesmos ids de setor e portão do mapa de orientação', () => {
     const stadium = readJson('assets/stadiums/maracana/stadium.geojson');
-    const known = new Set(stadium.features.filter((f: any) => f.properties.kind === 'sector').map((f: any) => f.properties.sector));
+    const known = new Set(
+      stadium.features.filter((f: any) => f.properties.kind === 'sector').map((f: any) => f.properties.sector)
+    );
     // O bloco 506 (imprensa) não é área do torcedor no mapa de orientação.
     const extra = maracana.sectors.filter((s) => !known.has(s.id)).map((s) => s.id);
     expect(extra).toEqual(['imprensa-oeste']);
-    const gates = readJson('assets/stadiums/maracana/gates.geojson').features.filter((f: any) => f.properties.kind === 'gate');
+    const gates = readJson('assets/stadiums/maracana/gates.geojson').features.filter(
+      (f: any) => f.properties.kind === 'gate'
+    );
     expect(maracana.gates.map((g) => g.id).sort()).toEqual(gates.map((f: any) => f.properties.id).sort());
-    for (const s of maracana.sectors) for (const g of s.gates) expect(maracana.gates.some((x) => x.id === g)).toBe(true);
+    for (const s of maracana.sectors)
+      for (const g of s.gates) expect(maracana.gates.some((x) => x.id === g)).toBe(true);
   });
 
   it('segue as regras de venda pesquisadas', () => {
     const rule = (id: string) => maracana.sectors.find((s) => s.id === id)!;
     expect(rule('oeste-inferior').seatingRule).toBe('assentoMarcado');
     expect(rule('maracana-mais').seatingRule).toBe('assentoMarcado');
-    for (const id of ['norte-inferior', 'norte-superior-2', 'norte-superior-5', 'sul-inferior', 'leste-inferior', 'leste-superior'])
+    for (const id of [
+      'norte-inferior',
+      'norte-superior-2',
+      'norte-superior-5',
+      'sul-inferior',
+      'leste-inferior',
+      'leste-superior',
+    ])
       expect(rule(id).seatingRule).toBe('setorLivre');
     for (const id of ['cativas-oeste', 'imprensa-oeste']) expect(rule(id).purchasable).toBe(false);
     expect(rule('oeste-inferior').extras).toContain('espaco-fla-plus');
     expect(rule('leste-inferior').extras).toContain('espaco-fla-plus');
     // setor com assento marcado sempre tem blocos (é onde se escolhe a cadeira)
-    for (const s of maracana.sectors.filter((x) => x.seatingRule === 'assentoMarcado' && x.kind !== 'camarote'))
+    for (const s of maracana.sectors.filter(
+      (x) => x.seatingRule === 'assentoMarcado' && x.kind !== 'camarote'
+    ))
       expect(maracana.blocks.some((b) => b.sectorId === s.id)).toBe(true);
   });
 
@@ -83,8 +99,11 @@ describe('especificação do Maracanã', () => {
   });
 
   it('mantém as arquibancadas dentro da fachada e abaixo da cobertura', () => {
+    // a cobertura real continua na especificação (opcional), desligada na cena de compra
+    expect(maracana.scene).toEqual({ roof: false, surroundings: false });
+    const roofHeight = maracana.roof!.outerHeight;
     for (const t of maracana.tiers) {
-      expect(t.frontHeight + t.rows * t.riser).toBeLessThanOrEqual(maracana.roof.outerHeight - 1);
+      expect(t.frontHeight + t.rows * t.riser).toBeLessThanOrEqual(roofHeight - 1);
       expect(t.rows).toBeLessThanOrEqual(52); // A–Z e AA–ZZ
       for (let phi = 0; phi < 360; phi += 5)
         expect(layout.back(t.id, phi)).toBeLessThan(shapeRadius(maracana.facade.shape, phi));
@@ -108,9 +127,17 @@ describe('gerador genérico', () => {
       if (!fs.existsSync(dir)) continue;
       const files: string[] = [];
       const walk = (p: string) =>
-        fs.readdirSync(p, { withFileTypes: true }).forEach((e) => (e.isDirectory() ? walk(path.join(p, e.name)) : files.push(path.join(p, e.name))));
+        fs
+          .readdirSync(p, { withFileTypes: true })
+          // seatmap/web/arquivo: material arquivado do Modo Maracanã, fora da cena e do gerador
+          .forEach((e) =>
+            e.isDirectory()
+              ? e.name !== 'arquivo' && walk(path.join(p, e.name))
+              : files.push(path.join(p, e.name))
+          );
       walk(dir);
-      for (const f of files.filter((x) => /\.(ts|tsx)$/.test(x))) expect(fs.readFileSync(f, 'utf8')).not.toMatch(/maracan|morumb/i);
+      for (const f of files.filter((x) => /\.(ts|tsx)$/.test(x)))
+        expect(fs.readFileSync(f, 'utf8')).not.toMatch(/maracan|morumb/i);
     }
   });
 

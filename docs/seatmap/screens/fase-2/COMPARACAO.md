@@ -1,42 +1,49 @@
-# Fase 2: estádio no navegador, comparação com as referências
+# Fase 2 (refeita): arquibancada aberta, comparação com as referências
 
-Prints de celular (390 × 844, escala 3) tirados da página `seatmap/dev/` com `npm run seat:shots -- 2`.
-Referências em `docs/seatmap/referencias/` (01 e 02: vista aérea; 09: vista do lugar).
+Prints de celular (390 × 844, escala 3) da página `seatmap/dev/`, gerados por `npm run seat:shots -- 2`.
+Os arquivos `lado-a-lado-*.jpg` põem cada print ao lado da referência: IMG_0020 é
+`referencias/01-estadio-setor-destacado.webp` e IMG_0021 é `referencias/02-estadio-vista-aerea.webp`.
+
+## O que mudou em relação à primeira versão
+
+- **Sem cobertura e sem entorno.** A cena de compra mostra só o estádio. A cobertura real continua na
+  especificação (`roof`, com `scene.roof: false`); o entorno da cidade foi para `seatmap/web/arquivo/entorno/`,
+  sem ser carregado.
+- **Topo em anel branco fino e fachada baixa** com as 60 pilastras dos eixos estruturais: o estádio não parece cortado.
+- **Fundo do tema do app:** canvas transparente sobre `#0A0A0B` (escuro) ou `#F5F5F4` (claro); a esplanada clara,
+  com sombra de contato, se dissolve nele a poucos metros da fachada.
+- **Vista aérea como tela principal:** 62° de inclinação, norte no alto, estádio inteiro centralizado.
+- **Setores legíveis de cima:** linhas brancas entre setores e no contorno de cada anel, linhas de concreto entre
+  blocos (largura mínima de um pixel em qualquer distância); camarotes com teto branco e vidro; Maracanã Mais com
+  corredores em grafite.
+- **Destaque de setor** na cor de seleção do app (`#C8102E`) e etiqueta com as fontes do app.
+- **Refletores em suportes discretos no anel**, cone fechado mirando o campo.
 
 ## O que já está no nível das referências
 
-- **Estádio real, gerado da especificação:** fachada com os 60 pilares, lajes vistas entre eles, anel de
-  compressão, cobertura com os gomos entre os cabos e a abertura central pelo contorno do OSM.
-- **Arquibancadas com cara de estádio:** cada cadeira tem a cor real do Maracanã (amarelo junto ao campo,
-  depois azuis e branco, quase ao acaso), com o mosqueado que aparece nas fotos aéreas, escadas entre os
-  blocos e vomitórios.
-- **Luz de dia:** sol na posição real de 05/12, 16h (azimute e elevação calculados), sombra da cobertura
-  no gramado e nas arquibancadas, oclusão assada e GTAO no perfil alto.
-- **Noite:** refletores na borda da cobertura, membrana acesa por dentro, prédios com janelas acesas
-  ao acaso, postes, e a silhueta do maciço da Tijuca contra o céu (06-baixa-noite). É o print mais forte.
-- **Gramado:** faixas de corte, linhas e medidas da regra, gols com rede, placas de LED sem marca.
-- **Entorno real:** ruas, linhas de trem, áreas verdes, Maracanãzinho, Júlio Delamare e prédios do OSM;
-  relevo distante a partir de 249 picos com altitude do OSM.
-- **Genérico:** o estádio de teste (retangular, cadeiras vermelhas e pretas) sai do mesmo gerador (11).
+- Arquibancada aberta e inteira visível de cima, com o campo no centro, como em IMG_0020 e IMG_0021.
+- Leitura de setores e blocos por linhas finas, como nas referências.
+- Borda branca do estádio, como em IMG_0020.
+- Interior com degraus, escadas, vomitórios, mureta branca, placas de LED genéricas, bancos e gols com rede
+  (06 e 07).
 
 ## O que ainda está abaixo
 
 | Ponto | Situação | O que vou fazer |
 |---|---|---|
-| Arquibancadas vistas de cima | A cobertura real cobre 95% dos lugares; de cima só se vê o anel inferior pela abertura. Na referência, a cobertura é estreita. | Fase 3: o setor escolhido acende o trecho da cobertura acima dele (com etiqueta), e a câmera desce para baixo da cobertura. A membrana translúcida foi testada e descartada: fica turva. |
-| Entorno | Real, mas mais cinza e urbano que o parque verde da referência; prédios são volumes lisos; de perto, as árvores são facetadas. | Fase 7: variação de cor nos telhados, copas mais ricas no perfil alto. |
-| Rampas monumentais | As quatro rampas helicoidais do Maracanã ainda não existem na cena. | Entram na especificação e no gerador antes da fase 3 terminar. |
-| Vista de dentro (07, 08) | As cadeiras são pintadas nos degraus. A luz embaixo da cobertura melhorou com a adaptação de exposição, mas ainda está um pouco escura de dia. | Fase 4: cadeiras individuais no bloco e luz de rebatimento do gramado. |
-| Céu e relevo de dia | O horizonte fica enevoado e as montanhas, pálidas. | Fase 7: ajuste fino de céu, névoa e cor do relevo. |
-| Noite além de 650 m | O relevo fica escuro, sem luz de cidade: não tenho a linha da costa para não acender a Baía de Guanabara. | Só com dado de costa (OSM `natural=coastline`); fica registrado. |
+| Cores das arquibancadas | As cores reais do Maracanã (amarelo junto ao campo, azuis e branco ao acaso) ficam mais "ruidosas" que as áreas lisas da referência, mesmo suavizadas de longe. | Mantidas por serem reais. Se preferir áreas mais lisas, dá para reduzir ainda mais o mosqueado na vista aérea. |
+| Contorno externo | Nos cantos entre os anéis superiores há cunhas de concreto preenchendo o vão; de cima elas aparecem como trechos cinza. | Fase 3: acabamento dos cantos (escadas e torres de acesso). |
+| Noite | Os cones dos refletores desenham leques claros nos anéis superiores. | Ajuste fino de cone e intensidade na fase 7. |
+| Sombra do sol na esplanada | A sombra do estádio termina junto com a esplanada, de forma um pouco seca no lado da sombra. | Fase 7. |
+| Interior de perto | As cadeiras ainda são pintadas nos degraus. | Fase 4: cadeiras individuais no bloco. |
 
 ## Desempenho (Chrome no Mac, tela de celular com escala 3)
 
 | Perfil | Em movimento | Draw calls por quadro | Triângulos por quadro | Cena pronta |
 |---|---|---|---|---|
-| Alto | ~55 fps | 71 | 328 mil | 335 ms |
-| Baixo | ~54 fps | 57 | 245 mil | 258 ms |
+| Alto | 58 fps | 104 | 192 mil | 311 ms |
+| Baixo | 58 fps | 90 | 136 mil | 241 ms |
 
-- O teto da medição é 60 fps (quadro do navegador). Parado, o perfil alto redesenha uma vez com GTAO.
-- Bundle da cena: 704 KB (183 KB com gzip), sem imagem nenhuma: texturas, céu e ambiente são gerados.
-- Números de celular de verdade só a partir da fase 5 (Expo Go).
+Dentro do orçamento (menos de 150 draw calls e 500 mil triângulos). Os 24 refletores somam 48 draw calls:
+entram numa malha só na fase 7. O teto da medição é 60 fps (quadro do navegador); medição no celular de
+verdade a partir da fase 5. Prints: `09-desempenho-alto.jpg` e `10-desempenho-baixo.jpg`.

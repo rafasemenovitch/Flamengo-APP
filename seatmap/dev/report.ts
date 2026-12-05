@@ -72,12 +72,15 @@ async function main() {
   loop((d) => shapeRadius(spec.facade.shape, d));
   ctx.fillStyle = '#E4E4E1';
   ctx.fill();
-  loop((d) => shapeRadius(spec.roof.inner, d));
-  ctx.setLineDash([6, 5]);
-  ctx.strokeStyle = COLORS.faint;
-  ctx.lineWidth = 1.2;
-  ctx.stroke();
-  ctx.setLineDash([]);
+  const roof = spec.roof;
+  if (roof) {
+    loop((d) => shapeRadius(roof.inner, d));
+    ctx.setLineDash([6, 5]);
+    ctx.strokeStyle = COLORS.faint;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
   // fosso e gramado
   loop((d) => shapeRadius(spec.bowlFront.shape, d));
   ctx.fillStyle = '#3B8C45';

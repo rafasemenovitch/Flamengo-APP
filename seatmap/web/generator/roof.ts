@@ -21,7 +21,7 @@ export interface RoofBuild {
 }
 
 export function buildRoof(spec: StadiumSpec, q: Quality): RoofBuild {
-  const roof = spec.roof;
+  const roof = spec.roof!;
   const group = new THREE.Group();
   group.name = 'roof';
   const K = 14;
