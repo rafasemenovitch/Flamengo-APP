@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+    <title>Mapa de compra · dev</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #0a0a0b;
+        font: 12px/1.4 system-ui, -apple-system, sans-serif;
+        color: #f5f5f4;
+      }
+      #scene {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        touch-action: none;
+      }
+      #panel {
+        position: fixed;
+        left: 12px;
+        right: 12px;
+        bottom: 12px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+        padding: 8px;
+        background: rgba(10, 10, 11, 0.72);
+        border-radius: 10px;
+        backdrop-filter: blur(8px);
+      }
+      #panel button {
+        font: inherit;
+        color: inherit;
+        background: #26262b;
+        border: 0;
+        border-radius: 6px;
+        padding: 6px 9px;
+      }
+      #perf {
+        width: 100%;
+        color: #a6a6ad;
+        font-variant-numeric: tabular-nums;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="scene"></canvas>
+    <div id="panel">
+      <button data-luz="dia">Dia</button>
+      <button data-luz="noite">Noite</button>
+      <button data-q="alto">Alto</button>
+      <button data-q="baixo">Baixo</button>
+      <button data-cam="aerea">Aérea</button>
+      <button data-cam="alta">Alta</button>
+      <button data-cam="perto">Perto</button>
+      <button data-cam="baixa">Baixa</button>
+      <button data-cam="dentro">Dentro</button>
+      <span id="perf"></span>
+    </div>
+    <script src="./build/main.js"></script>
+  </body>
+</html>

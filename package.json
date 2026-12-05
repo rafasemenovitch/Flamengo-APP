@@ -26,7 +26,7 @@
     "cria:agenda": "tsx tools/cria/schedule.ts",
     "map:onboarding": "npm run map:build && tsx map/tools/shots.ts onboarding",
     "seat:data": "tsx seatmap/tools/build-spec.ts && tsx seatmap/tools/build-surroundings.ts",
-    "seat:report": "esbuild seatmap/dev/report.ts --bundle --minify --target=es2020 --outdir=seatmap/dev/build --log-level=warning",
+    "seat:report": "esbuild seatmap/dev/report.ts seatmap/dev/main.ts --bundle --minify --target=es2020 --outdir=seatmap/dev/build --log-level=warning",
     "seat:dev": "npm run seat:report && tsx seatmap/tools/serve.ts",
     "seat:shots": "npm run seat:report && tsx seatmap/tools/shots.ts"
   },
@@ -63,7 +63,9 @@
     "@types/jest": "30.0.0",
     "@types/react": "~19.3.0",
     "@types/react-test-renderer": "^19.3.1",
+    "@types/three": "0.187.0",
     "babel-preset-expo": "~58.0.0",
+    "camera-controls": "3.1.2",
     "esbuild": "^0.28.2",
     "eslint": "^9.39.5",
     "eslint-config-expo": "~58.0.4",
@@ -78,6 +80,7 @@
     "react-dom": "^19.3.0",
     "react-native-web": "^0.21.4",
     "react-test-renderer": "^19.3.0",
+    "three": "0.187.0",
     "tsx": "^4.23.15",
     "typescript": "~6.0.3",
     "zod": "4.6.7"

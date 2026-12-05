@@ -83,7 +83,11 @@ além do Oeste Inferior e do Maracanã Mais. Como as regras mudam, `seatingRule`
 
 `surroundings.json`: 318 ruas, 145 caminhos, 99 áreas (grama, parques, mata, estacionamentos, água),
 515 prédios em volume (altura pela tag `height` ou `building:levels`; sem tag, pela tipologia) e 977 árvores,
-num raio de 650 m. O estádio em si fica de fora (é gerado pela especificação). Consulta bruta em
+num raio de 650 m. O estádio em si fica de fora (é gerado pela especificação).
+
+Relevo distante: 249 picos com altitude (`natural=peak` + `ele`) do OSM entre 1 e 15 km, como o Pico da
+Tijuca (1.021 m), o Sumaré (753 m) e a Pedra da Gávea (844 m). A forma das encostas entre os picos é
+estimada (soma suave de montes centrados neles); consulta em `seatmap/tools/sources/osm-relevo-maracana.json`. Consulta bruta em
 `seatmap/tools/sources/osm-entorno-maracana.json` (05/12/2026); `npx tsx seatmap/tools/build-surroundings.ts --fetch` atualiza.
 
 ## Licenças

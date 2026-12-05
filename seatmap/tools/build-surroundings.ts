@@ -14,6 +14,9 @@ import path from 'node:path';
 const ROOT = path.resolve(__dirname, '../..');
 const ID = 'maracana';
 const RAW = path.join(__dirname, 'sources', `osm-entorno-${ID}.json`);
+/** Picos com altitude (relevo distante, ex.: maciço da Tijuca), numa caixa de ~15 km. */
+const PEAKS = path.join(__dirname, 'sources', `osm-relevo-${ID}.json`);
+const PEAK_RADIUS = 15000;
 const OUT = path.join(ROOT, 'assets/stadiums', ID, 'seatmap', 'surroundings.json');
 const venue = JSON.parse(fs.readFileSync(path.join(ROOT, 'assets/stadiums', ID, 'venue.json'), 'utf8'));
 
@@ -86,8 +89,23 @@ function buildingHeight(t: Record<string, string>) {
 const near = (p: Poly) => p.some(([u, v]) => Math.hypot(u, v) < RADIUS);
 const inside = (p: Poly) => p.every(([u, v]) => Math.hypot(u, v) < STADIUM_R);
 
+async function fetchPeaks() {
+  const d = 0.13;
+  const q = `[out:json][timeout:60];node["natural"="peak"]["ele"](${lat0 - d},${lng0 - d * 1.1},${lat0 + d},${lng0 + d * 1.1});out;`;
+  const res = await fetch('https://overpass-api.de/api/interpreter', {
+    method: 'POST',
+    headers: { 'User-Agent': 'flamengo-app-seatmap/0.1', 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: 'data=' + encodeURIComponent(q),
+  });
+  if (!res.ok) throw new Error(`Overpass ${res.status}`);
+  const json = (await res.json()) as { elements: any[] };
+  const slim = json.elements.map((e) => ({ id: e.id, lat: e.lat, lon: e.lon, tags: { name: e.tags?.name, ele: e.tags?.ele, natural: 'peak' } }));
+  fs.writeFileSync(PEAKS, JSON.stringify({ fetched: new Date().toISOString().slice(0, 10), license: 'ODbL, © OpenStreetMap contributors', elements: slim }));
+}
+
 async function main() {
   if (process.argv.includes('--fetch') || !fs.existsSync(RAW)) await fetchRaw();
+  if (process.argv.includes('--fetch') || !fs.existsSync(PEAKS)) await fetchPeaks();
   const raw = JSON.parse(fs.readFileSync(RAW, 'utf8'));
   const roads: { kind: string; width: number; pts: Poly; bridge?: boolean }[] = [];
   const paths: { width: number; pts: Poly }[] = [];
@@ -130,6 +148,16 @@ async function main() {
       if (k && !inside(pts)) areas.push({ kind: k, pts });
     }
   }
+  // relevo: picos com altitude (m), longe o bastante para não cair no entorno detalhado
+  const peaks: [number, number, number][] = [];
+  for (const e of JSON.parse(fs.readFileSync(PEAKS, 'utf8')).elements) {
+    const ele = parseFloat(String(e.tags.ele).replace(',', '.'));
+    if (!Number.isFinite(ele) || ele < 60) continue;
+    const [u, v] = toUV(e.lon, e.lat);
+    const d = Math.hypot(u, v);
+    if (d < RADIUS + 400 || d > PEAK_RADIUS) continue;
+    peaks.push([Math.round(u), Math.round(v), Math.round(ele)]);
+  }
   const out = {
     source: 'OpenStreetMap (Overpass), © OpenStreetMap contributors, ODbL',
     fetched: raw.fetched,
@@ -140,12 +168,13 @@ async function main() {
     buildings,
     rails,
     trees,
+    peaks,
   };
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, JSON.stringify(out));
   console.log(
     `ok surroundings.json (${(fs.statSync(OUT).size / 1024).toFixed(0)} KB): ${roads.length} ruas, ${paths.length} caminhos, ` +
-      `${areas.length} áreas, ${buildings.length} prédios, ${rails.length} trilhos, ${trees.length} árvores`
+      `${areas.length} áreas, ${buildings.length} prédios, ${rails.length} trilhos, ${trees.length} árvores, ${peaks.length} picos`
   );
 }
 

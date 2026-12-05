@@ -33,6 +33,22 @@ const PHASES: Record<string, Shot[]> = {
     { name: '02-planta-maracana-bloco-104', url: 'seatmap/dev/report.html?stadium=maracana&block=104', desktop: true },
     { name: '03-planta-teste', url: 'seatmap/dev/report.html?stadium=_teste', desktop: true },
   ],
+  '2': [
+    { name: '01-aerea-dia', url: 'seatmap/dev/index.html?cam=aerea&luz=dia&q=alto&sempainel' },
+    { name: '02-aerea-noite', url: 'seatmap/dev/index.html?cam=aerea&luz=noite&q=alto&sempainel' },
+    { name: '03-alta-dia', url: 'seatmap/dev/index.html?cam=alta&luz=dia&q=alto&sempainel' },
+    { name: '04-perto-dia', url: 'seatmap/dev/index.html?cam=perto&luz=dia&q=alto&sempainel' },
+    { name: '05-perto-noite', url: 'seatmap/dev/index.html?cam=perto&luz=noite&q=alto&sempainel' },
+    { name: '06-baixa-dia', url: 'seatmap/dev/index.html?cam=baixa&luz=dia&q=alto&sempainel' },
+    { name: '06-baixa-noite', url: 'seatmap/dev/index.html?cam=baixa&luz=noite&q=alto&sempainel' },
+    { name: '06-tijuca-dia', url: 'seatmap/dev/index.html?cam=tijuca&luz=dia&q=alto&sempainel' },
+    { name: '07-dentro-dia', url: 'seatmap/dev/index.html?cam=dentro&luz=dia&q=alto&sempainel' },
+    { name: '08-dentro-noite', url: 'seatmap/dev/index.html?cam=dentro&luz=noite&q=alto&sempainel' },
+    { name: '09-aerea-dia-baixo', url: 'seatmap/dev/index.html?cam=aerea&luz=dia&q=baixo&sempainel' },
+    { name: '10-desempenho-alto', url: 'seatmap/dev/index.html?cam=aerea&luz=dia&q=alto&fps' },
+    { name: '10-desempenho-baixo', url: 'seatmap/dev/index.html?cam=aerea&luz=dia&q=baixo&fps' },
+    { name: '11-teste-aerea', url: 'seatmap/dev/index.html?stadium=_teste&cam=aerea&luz=dia&q=alto&sempainel' },
+  ],
 };
 
 async function main() {
@@ -56,8 +72,9 @@ async function main() {
       page.on('pageerror', (e) => console.error(`[${s.name}]`, e.message));
       await page.goto(`http://localhost:${PORT}/${s.url}`);
       await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 60000 });
-      const file = path.join(out, `${s.name}.png`);
-      await page.screenshot({ path: file, fullPage: !!s.desktop });
+      // celular em JPEG (qualidade alta, ~10× menor); documentos em PNG
+      const file = path.join(out, `${s.name}.${s.desktop ? 'png' : 'jpg'}`);
+      await page.screenshot(s.desktop ? { path: file, fullPage: true } : { path: file, type: 'jpeg', quality: 88 });
       console.log(`ok ${path.relative(ROOT, file)}`);
       await ctx.close();
     }
