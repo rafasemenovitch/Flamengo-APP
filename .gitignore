@@ -17,3 +17,6 @@ map/dev/build/
 # Supabase CLI (vínculo local com o projeto)
 supabase/.temp/
 tools/cria/.cache/
+
+# Claude Code: preferências locais de cada pessoa
+.claude/settings.local.json
