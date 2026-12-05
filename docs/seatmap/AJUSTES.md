@@ -2,6 +2,8 @@
 
 Pedidos do Rafael depois de ver a fase 5. Entram antes da troca do fluxo (fase 6).
 
+**Estado (05/12/2026):** os cinco feitos; prints e comparação em `screens/fase-ajustes/`. Falta a aprovação.
+
 ## 1. Zoom até a cadeira
 
 Hoje o zoom para longe demais das cadeiras: com o dedo, não dá para escolher com calma.

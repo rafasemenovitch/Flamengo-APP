@@ -37,11 +37,10 @@ function init(msg: Extract<ToScene, { type: 'init' }>) {
   stage = new Stage({
     canvas,
     quality: msg.quality ?? detectQuality(probe),
-    lighting: msg.lighting,
     theme: msg.theme,
     matchDate: new Date(msg.matchDate),
   });
-  stage.load(msg.spec);
+  stage.load(msg.spec, msg.surroundings);
   layout = stage.layout!;
   const availability = applyTaken(msg.spec, layout, generateAvailability(msg.spec, layout, msg.occupancy), msg.occupancy.taken ?? []);
   controller = new SeatMapController(stage, canvas, {
@@ -65,8 +64,6 @@ function handle(msg: ToScene) {
       return controller.setAvailability(applyTaken(stage.spec!, layout!, generateAvailability(stage.spec!, layout!, msg.occupancy), msg.occupancy.taken ?? []));
     case 'setTheme':
       return stage.setTheme(msg.theme);
-    case 'setLighting':
-      return stage.setLighting(msg.lighting);
     case 'setQuality':
       return; // troca de perfil recarrega a página (o app remonta a WebView)
     case 'setInsets':

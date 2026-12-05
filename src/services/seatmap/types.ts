@@ -43,3 +43,19 @@ export interface SeatPlace {
 }
 
 export type SeatStatus = 'livre' | 'ocupada' | 'reservada' | 'inexistente';
+
+/**
+ * Vizinhança real do estádio (OpenStreetMap), recortada a poucos metros em volta: só para
+ * ambientar a cena de compra, não é mapa. Coordenadas (u, v) em metros, no referencial do gramado.
+ */
+export interface Surroundings {
+  source: string;
+  /** Raio do recorte (m, a partir do centro do gramado). */
+  radius: number;
+  roads: { kind: string; width: number; pts: [number, number][]; bridge?: boolean }[];
+  paths: { width: number; pts: [number, number][] }[];
+  areas: { kind: string; pts: [number, number][] }[];
+  buildings: { h: number; kind: string; pts: [number, number][] }[];
+  rails: [number, number][][];
+  trees: [number, number][];
+}

@@ -29,6 +29,8 @@ type Step =
   | { tap: string }
   | { longpress: string }
   | { drag: [number, number] }
+  /** Pinça com dois dedos em volta de (x, y): `scale` > 1 aproxima, < 1 afasta. Alvo opcional: 'setor:id'/'bloco:id'. */
+  | { pinch: { at?: string; x?: number; y?: number; scale: number; ms?: number } }
   | { crumb: 'estadio' | 'setor' }
   /** Cadeira livre (`bloco:0`) ou ocupada (`bloco:1`) perto do meio do bloco. */
   | { seat: string }
@@ -122,6 +124,44 @@ const PHASES: Record<string, Shot[]> = {
       steps: [{ wait: 800 }, { tap: 'setor:leste-superior' }, 'idle', { wait: 700 }, { crumb: 'estadio' }, 'idle', { wait: 500 }, { tap: 'setor:maracana-mais' }, 'idle', { wait: 600 }, { tap: 'bloco:104' }, 'idle', { wait: 900 }],
     },
   ],
+  // Ajustes pedidos depois da fase 5 (docs/seatmap/AJUSTES.md)
+  ajustes: [
+    { name: '01-estadio', url: S('') },
+    { name: '02-bloco-chegada', url: S(''), steps: [{ tap: 'setor:oeste-inferior' }, 'idle', { tap: 'bloco:102' }, 'idle', { wait: 900 }] },
+    { name: '03-bloco-pinca-perto', url: S(''), steps: [{ tap: 'setor:oeste-inferior' }, 'idle', { tap: 'bloco:102' }, 'idle', { wait: 900 }, { pinch: { x: 195, y: 330, scale: 2.6 } }, 'idle', { wait: 300 }] },
+    { name: '04-pinca-estadio-setor', url: S(''), steps: [{ pinch: { at: 'setor:oeste-inferior', scale: 2.2 } }, 'idle', { wait: 300 }] },
+    { name: '05-pinca-setor-bloco', url: S(''), steps: [{ tap: 'setor:oeste-inferior' }, 'idle', { pinch: { at: 'bloco:102', scale: 2.4 } }, 'idle', { wait: 900 }] },
+    { name: '06-pinca-volta', url: S(''), steps: [{ tap: 'setor:oeste-inferior' }, 'idle', { pinch: { scale: 0.4 } }, 'idle', { wait: 300 }] },
+    { name: '07-tema-claro', url: S('tema=claro') },
+    { name: '08-vista-do-lugar', url: S(''), steps: [{ tap: 'setor:oeste-inferior' }, 'idle', { tap: 'bloco:102' }, 'idle', { wait: 900 }, { seat: '102:0' }, { wait: 400 }, { click: '#shot' }, 'idle', { wait: 500 }] },
+    { name: '09-sem-entorno-antes', url: S('entorno=0') },
+    {
+      name: 'video-pinca',
+      url: S(''),
+      video: true,
+      steps: [
+        { wait: 800 },
+        { pinch: { at: 'setor:oeste-inferior', scale: 2.2, ms: 900 } },
+        'idle',
+        { wait: 600 },
+        { pinch: { at: 'bloco:102', scale: 2.4, ms: 900 } },
+        'idle',
+        { wait: 900 },
+        { pinch: { x: 195, y: 330, scale: 2.6, ms: 900 } },
+        'idle',
+        { wait: 700 },
+        { pinch: { scale: 0.3, ms: 900 } },
+        'idle',
+        { wait: 600 },
+        { pinch: { scale: 0.35, ms: 900 } },
+        'idle',
+        { wait: 600 },
+        { pinch: { scale: 0.35, ms: 900 } },
+        'idle',
+        { wait: 900 },
+      ],
+    },
+  ],
   '4': (() => {
     const toBlock: Step[] = [{ tap: 'setor:oeste-inferior' }, 'idle', { tap: 'bloco:102' }, 'idle', { wait: 900 }];
     return [
@@ -189,6 +229,25 @@ async function runSteps(page: Page, steps: Step[], out: string) {
         await touch('touchMove', x0 + (dx * i) / 16, y0 + (dy * i) / 16);
       }
       await touch('touchEnd', x0 + dx, y0 + dy);
+    } else if ('pinch' in st) {
+      const { scale, ms = 700 } = st.pinch;
+      const c = st.pinch.at ? await point(st.pinch.at) : { x: st.pinch.x ?? 195, y: st.pinch.y ?? 420 };
+      const r0 = scale > 1 ? 40 : 140,
+        r1 = r0 * scale;
+      // os dois dedos dentro da tela
+      const m = Math.max(r0, r1) + 12;
+      c.x = Math.min(Math.max(c.x, m), 390 - m);
+      const steps = Math.max(8, Math.round(ms / 16));
+      const pts = (r: number) => [
+        { x: c.x - r, y: c.y, id: 0 },
+        { x: c.x + r, y: c.y, id: 1 },
+      ];
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pts(r0) });
+      for (let i = 1; i <= steps; i++) {
+        await page.waitForTimeout(16);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pts(r0 + ((r1 - r0) * i) / steps) });
+      }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     } else if ('seat' in st || 'box' in st) {
       const p = (await page.evaluate(
         ([kind, ref]) => {

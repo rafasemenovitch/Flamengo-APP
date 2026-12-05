@@ -34,7 +34,8 @@ export function bowlMaterial(p: SeatPalette) {
     uBack: { value: vec4(p.back) },
     uConcrete: { value: CONCRETE.clone() },
     uConcreteDark: { value: CONCRETE_DARK.clone() },
-    uWhite: { value: new THREE.Color(p.white ?? '#F3F1EC') },
+    // branco de concreto pintado (~80% de reflexo), não branco puro: de longe não "acende"
+    uWhite: { value: new THREE.Color(p.white ?? '#F3F1EC').multiplyScalar(0.84) },
     uPremiumFloor: { value: new THREE.Color('#4A4A50') },
     /** Setor em destaque (índice na especificação; −1 = nenhum) e a cor de seleção do app. */
     uHighlight: { value: -1 },
@@ -165,7 +166,7 @@ float gSeatMask = 0.0; float gLocalAO = 1.0;`
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-roughnessFactor = mix(0.92, 0.42, gSeatMask);`
+roughnessFactor = mix(0.92, 0.66, gSeatMask);`
       )
       .replace(
         '#include <aomap_fragment>',
@@ -187,7 +188,7 @@ export function concreteMaterial(color = '#C3BEB4', roughness = 0.9) {
   return new THREE.MeshStandardMaterial({ color, roughness, metalness: 0, vertexColors: true });
 }
 
-/** Membrana da cobertura: branca, fosca, levemente translúcida (brilha por dentro à noite). */
+/** Membrana da cobertura: branca, fosca, levemente translúcida . */
 export function membraneMaterial(color: string) {
   return new THREE.MeshStandardMaterial({
     color,

@@ -29,6 +29,7 @@
     "seat:report": "esbuild seatmap/dev/report.ts seatmap/dev/main.ts --bundle --minify --target=es2020 --outdir=seatmap/dev/build --log-level=warning",
     "seat:dev": "npm run seat:report && tsx seatmap/tools/serve.ts",
     "seat:shots": "npm run seat:report && tsx seatmap/tools/shots.ts",
+    "seat:entorno": "tsx seatmap/tools/build-surroundings.ts",
     "seat:build": "tsx seatmap/tools/build-webview.ts"
   },
   "dependencies": {

@@ -1,6 +1,6 @@
 /**
- * O palco do mapa de compra: monta a cena a partir da especificação, cuida do renderer (ACES,
- * sRGB, sombra assada), dos perfis de qualidade, do pós-processamento e do desenho sob demanda
+ * O palco do mapa de compra: monta a cena a partir da especificação, cuida do renderer (tons
+ * neutros, sRGB, sombra assada), dos perfis de qualidade, do pós-processamento e do desenho sob demanda
  * (a cena é estática: só desenha quando algo muda).
  *
  * O canvas é transparente: o fundo é o do tema do app (quem hospeda a cena pinta a cor), e a
@@ -13,17 +13,17 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 
 import { StadiumLayout, inSpan, spanAt, spanLength } from '../../src/services/seatmap/layout';
-import type { StadiumSpec } from '../../src/services/seatmap/types';
+import type { StadiumSpec, Surroundings } from '../../src/services/seatmap/types';
 import { buildBowl, type BowlBuild } from './generator/bowl';
 import { buildPitch, type PitchBuild } from './generator/pitch';
 import { buildRoof, type RoofBuild } from './generator/roof';
 import { buildShell, type ShellBuild } from './generator/shell';
 import { SeatsLayer } from './generator/seats';
 import { buildStructure, type StructureBuild } from './generator/structure';
-import { createLighting, type LightingName, type LightingRig } from './lighting';
+import { buildSurroundings } from './generator/surroundings';
+import { createLighting, LIGHT, TONE, type LightingRig } from './lighting';
 import { resolveQuality, type Quality, type QualityName } from './quality';
 import { RAD, mod360, polarWorld } from './world';
 
@@ -32,7 +32,6 @@ export type ThemeName = 'escuro' | 'claro';
 export interface StageOptions {
   canvas: HTMLCanvasElement;
   quality: QualityName;
-  lighting: LightingName;
   theme: ThemeName;
   /** Data e hora do jogo (posição do sol). */
   matchDate: Date;
@@ -61,7 +60,6 @@ export class Stage {
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
   quality: Quality;
-  lighting: LightingName;
   theme: ThemeName;
   spec?: StadiumSpec;
   layout?: StadiumLayout;
@@ -71,7 +69,6 @@ export class Stage {
   rig?: LightingRig;
   readonly target = new THREE.Vector3();
   private composer?: EffectComposer;
-  private bloom?: UnrealBloomPass;
   private gtao?: GTAOPass;
   private pending = false;
   private disposed = false;
@@ -80,7 +77,6 @@ export class Stage {
 
   constructor(private o: StageOptions) {
     this.quality = resolveQuality(o.quality);
-    this.lighting = o.lighting;
     this.theme = o.theme;
     this.renderer = new THREE.WebGLRenderer({
       canvas: o.canvas,
@@ -92,7 +88,8 @@ export class Stage {
     });
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.setPixelRatio(this.quality.pixelRatio);
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMapping = TONE.mapping;
+    this.renderer.toneMappingExposure = LIGHT.exposure;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -104,7 +101,8 @@ export class Stage {
     this.resize();
   }
 
-  load(spec: StadiumSpec) {
+  /** Monta a cena. `surroundings`: a vizinhança real recortada (opcional; sem ela, só a esplanada). */
+  load(spec: StadiumSpec, surroundings?: Surroundings) {
     const t0 = performance.now();
     this.spec = spec;
     this.layout = new StadiumLayout(spec);
@@ -117,6 +115,14 @@ export class Stage {
     const seats = new SeatsLayer(spec, this.layout);
     this.scene.add(bowl.group, shell.group, structure.group, pitch.group, seats.group);
     if (roof) this.scene.add(roof.group);
+    if (surroundings) {
+      // a vizinhança começa a sumir a ~50 m da fachada e some de vez antes da borda do recorte
+      const from = shell.envelope.maxRadius + 45;
+      const to = Math.min(surroundings.radius - 10, shell.envelope.maxRadius + 150);
+      this.scene.add(buildSurroundings(surroundings, q, shell.envelope.base, { from, to }).group);
+      // a esplanada clara continua até a vizinhança (sem anel escuro entre as duas)
+      shell.setGroundFade(14, 30);
+    }
     this.parts = { bowl, shell, structure, pitch, roof, seats };
     this.skyDome = this.buildSkyDome();
     this.skyDome.visible = false;
@@ -131,11 +137,9 @@ export class Stage {
       bearing: spec.bearing,
       shadowMapSize: q.shadowMapSize,
       shadowRadius: shell.envelope.maxRadius + 60,
-      floodPositions: shell.floodPositions,
-      onEmissive: (night) => this.setEmissive(night),
     });
+    this.setDaylightMaterials();
     this.setupPost();
-    this.rig.apply(this.lighting);
     this.stats.buildMs = Math.round(performance.now() - t0);
     this.requestRender();
   }
@@ -144,14 +148,13 @@ export class Stage {
     const mat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
-      uniforms: { uNight: { value: 0 } },
+      uniforms: {},
       vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `varying vec3 vDir; uniform float uNight;
+      fragmentShader: `varying vec3 vDir;
         void main(){
           float y = clamp(vDir.y, 0.0, 1.0);
           vec3 day = mix(vec3(0.74, 0.84, 0.95), vec3(0.30, 0.52, 0.86), pow(y, 0.6));
-          vec3 night = mix(vec3(0.06, 0.065, 0.09), vec3(0.008, 0.012, 0.03), pow(y, 0.5));
-          gl_FragColor = vec4(mix(day, night, uNight), 1.0);
+          gl_FragColor = vec4(day, 1.0);
           #include <colorspace_fragment>
         }`,
     });
@@ -161,11 +164,10 @@ export class Stage {
     return m;
   }
 
-  /** Céu da vista do lugar (dia ou noite pelo preset atual). */
+  /** Céu da vista do lugar. */
   setSkyVisible(on: boolean) {
     if (!this.skyDome) return;
     this.skyDome.visible = on;
-    (this.skyDome.material as THREE.ShaderMaterial).uniforms.uNight!.value = this.lighting === 'noite' ? 1 : 0;
     this.requestRender();
   }
 
@@ -195,10 +197,7 @@ export class Stage {
     cam.position.copy(eye);
     cam.lookAt(target);
     const skyWas = this.skyDome?.visible ?? false;
-    if (this.skyDome) {
-      this.skyDome.visible = true;
-      (this.skyDome.material as THREE.ShaderMaterial).uniforms.uNight!.value = this.lighting === 'noite' ? 1 : 0;
-    }
+    if (this.skyDome) this.skyDome.visible = true;
     r.setPixelRatio(1);
     r.setSize(width, height, false);
     r.render(this.scene, cam);
@@ -214,28 +213,23 @@ export class Stage {
     return url;
   }
 
-  private setEmissive(night: boolean) {
+  /** Tudo apagado de dia: refletores, telões e camarotes só com um brilho leve de tela acesa. */
+  private setDaylightMaterials() {
     const p = this.parts;
     if (!p) return;
-    p.shell.floodFaces.emissiveIntensity = night ? 1.8 : 0;
-    p.structure.glass.emissiveIntensity = night ? 0.35 : 0.05;
-    p.structure.interior.emissiveIntensity = night ? 0.9 : 0.35;
-    p.pitch.ledMaterial.emissiveIntensity = night ? 0.55 : 0.18;
+    p.shell.floodFaces.emissiveIntensity = 0;
+    p.structure.glass.emissiveIntensity = 0.04;
+    p.structure.interior.emissiveIntensity = 0.25;
+    p.pitch.ledMaterial.emissiveIntensity = 0.16;
     if (p.roof) {
-      (p.roof.membrane.material as THREE.MeshStandardMaterial).emissiveIntensity = night ? 0.3 : 0;
-      (p.roof.floodStrip.material as THREE.MeshStandardMaterial).emissiveIntensity = night ? 6 : 0;
-    }
-    if (this.bloom) {
-      this.bloom.strength = night ? 0.14 : 0.05;
-      this.bloom.radius = night ? 0.25 : 0.4;
-      this.bloom.threshold = night ? 0.92 : 0.97;
+      (p.roof.membrane.material as THREE.MeshStandardMaterial).emissiveIntensity = 0;
+      (p.roof.floodStrip.material as THREE.MeshStandardMaterial).emissiveIntensity = 0;
     }
   }
 
   private setupPost() {
     this.composer?.dispose();
     this.composer = undefined;
-    this.bloom = undefined;
     this.gtao = undefined;
     if (!this.quality.post) return;
     const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
@@ -246,25 +240,9 @@ export class Stage {
     gtao.updateGtaoMaterial({ radius: 2.2, distanceExponent: 1.6, thickness: 2, scale: 1, samples: 12 });
     gtao.blendIntensity = 0.85;
     composer.addPass(gtao);
-    const bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.08, 0.6, 0.97);
-    // o bloom soma só a cor: o alfa (onde a esplanada se dissolve no fundo do tema) fica intacto
-    const bm = (bloom as unknown as { blendMaterial: THREE.ShaderMaterial }).blendMaterial;
-    bm.blending = THREE.CustomBlending;
-    bm.blendSrc = THREE.OneFactor;
-    bm.blendDst = THREE.OneFactor;
-    bm.blendSrcAlpha = THREE.ZeroFactor;
-    bm.blendDstAlpha = THREE.OneFactor;
-    composer.addPass(bloom);
     composer.addPass(new OutputPass());
     this.composer = composer;
-    this.bloom = bloom;
     this.gtao = gtao;
-  }
-
-  setLighting(name: LightingName) {
-    this.lighting = name;
-    this.rig?.apply(name);
-    this.requestRender();
   }
 
   /** O tema muda só o fundo (pintado por quem hospeda a cena); a cena continua a mesma. */

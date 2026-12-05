@@ -45,7 +45,7 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
   const { width, height } = useWindowDimensions();
   const reduceMotion = useReduceMotion();
   const demo = useSeatMapDemo();
-  const demoKey = `${demo.scenario}|${demo.soldOutSector}|${demo.lighting}|${demo.planId}`;
+  const demoKey = `${demo.scenario}|${demo.soldOutSector}|${demo.planId}`;
   const [purchases, setPurchases] = useState(0);
   const data = useAsync(async () => {
     const [match, map] = await Promise.all([services.matches.getMatch(matchId), services.seatmap.getMatchSeatMap(matchId)]);
@@ -87,14 +87,13 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
     if (initSent.current === key) return;
     if (initSent.current) {
       scene.current?.send({ type: 'setOccupancy', occupancy: map.occupancy, sectorStates: map.sectorStates });
-      scene.current?.send({ type: 'setLighting', lighting: map.lighting });
       scene.current?.send({ type: 'setTheme', theme: scheme === 'dark' ? 'escuro' : 'claro' });
     } else {
       scene.current?.send({
         type: 'init',
         spec: map.spec,
         theme: scheme === 'dark' ? 'escuro' : 'claro',
-        lighting: map.lighting,
+        surroundings: map.surroundings,
         quality: demo.quality === 'auto' ? undefined : demo.quality,
         matchDate: data.data.match.kickoff,
         sectorStates: map.sectorStates,
@@ -638,6 +637,13 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
       </SafeAreaView>
 
       {tag ? <SceneTag x={tag.x} y={tag.y} title={tag.title} detail={tag.detail} width={width} /> : null}
+
+      {/* vizinhança do OpenStreetMap (ODbL): atribuição enquanto ela aparece */}
+      {level === 'estadio' && map?.surroundings && mode.kind === 'browse' ? (
+        <Text variant="caption" tone="secondary" style={{ position: 'absolute', right: L.gutter, bottom: sheetH + 6 }} pointerEvents="none">
+          © OpenStreetMap
+        </Text>
+      ) : null}
 
       {notice ? (
         <Pressable

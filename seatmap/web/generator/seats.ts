@@ -84,7 +84,7 @@ export class SeatsLayer {
     this.group.name = 'seats';
     this.seatGeo = seatGeometry(spec.seat.width);
     this.plateGeo = plateGeometry(spec.seat.width);
-    this.seatMat = new THREE.MeshStandardMaterial({ roughness: 0.38, metalness: 0, emissive: '#000000' });
+    this.seatMat = new THREE.MeshStandardMaterial({ roughness: 0.62, metalness: 0, emissive: '#000000' });
     this.plateMat = new THREE.MeshStandardMaterial({ roughness: 0.7, metalness: 0 });
   }
 

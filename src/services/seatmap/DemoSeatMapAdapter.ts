@@ -11,7 +11,7 @@ import { demoMember } from '@/services/mock/demoScenario';
 import { seatMapDemo } from '@/services/mock/seatmapDemo';
 import { delay, newId, NotFoundError } from '@/services/mock/utils';
 
-import { specs as SPECS } from './generated';
+import { specs as SPECS, surroundings as SURROUNDINGS } from './generated';
 import { StadiumLayout } from './layout';
 import { applyTaken, generateAvailability, seatState } from './occupancy';
 import { HOLD_MINUTES, SeatMapUnavailableError, type Hold, type MatchSeatMap, type SaleState, type SeatMapService, type SectorPrice } from './SeatMapService';
@@ -23,9 +23,6 @@ const layoutOf = (spec: StadiumSpec) => {
   if (!l) layouts.set(spec.id, (l = new StadiumLayout(spec)));
   return l;
 };
-
-/** Hora local do jogo (Rio, UTC−3) a partir do horário ISO. */
-const localHour = (iso: string) => (new Date(iso).getUTCHours() + 21) % 24;
 
 export function createDemoSeatMapService(deps: { matches: MatchesService; tickets: TicketsService }): SeatMapService {
   const holds = new Map<string, Hold>();
@@ -67,7 +64,6 @@ export function createDemoSeatMapService(deps: { matches: MatchesService; ticket
     }
     const boxPrices: Record<string, number> = {};
     for (const bx of spec.boxes) boxPrices[bx.id] = bx.capacity * BOX_PRICE_PER_PERSON;
-    const lighting = demo.lighting !== 'auto' ? demo.lighting : localHour(match.kickoff) >= 18 ? 'noite' : 'dia';
     return {
       spec,
       occupancy,
@@ -76,7 +72,7 @@ export function createDemoSeatMapService(deps: { matches: MatchesService; ticket
       prices,
       boxPrices,
       espacoFlaPlus: demoMember.get() ? ESPACO_FLA_PLUS.member : ESPACO_FLA_PLUS.full,
-      lighting,
+      surroundings: SURROUNDINGS[match.venue.id],
     };
   }
 

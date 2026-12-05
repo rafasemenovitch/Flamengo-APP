@@ -1,18 +1,21 @@
 /**
- * Luz da cena de compra. O fundo é o do tema do app (sem céu, sem horizonte, sem névoa); o céu
- * só ilumina.
- * - dia: sol na posição real (data, hora e latitude do jogo), céu físico (Sky, Preetham) virando
- *   luz ambiente por PMREM, sombra assada uma vez;
- * - noite: refletores nos suportes do anel branco (spots sem sombra, para caber no celular),
- *   ambiente escuro com o reflexo dos refletores.
+ * Luz da cena de compra: sempre de dia, natural. O fundo é o do tema do app; o céu só ilumina.
+ *
+ * Sem noite nem refletores acesos: luz artificial atrapalha quem está escolhendo lugar. O horário
+ * do jogo só decide de onde vem o sol (data, hora e latitude); se o jogo é à noite ou o sol está
+ * baixo, vale uma tarde clara plausível.
+ *
+ * Para parecer natural e não "reluzente":
+ * - sol moderado e um pouco quente, sombra assada uma vez e suave (não preta);
+ * - preenchimento forte do céu (hemisférica + ambiente do céu físico por PMREM), como num dia claro
+ *   com algumas nuvens: o lado na sombra continua legível;
+ * - mapeamento de tons neutro (Khronos PBR Neutral): cores fiéis, brancos sem estourar.
  * Nada é baixado: zero HDR externo.
  */
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 
 import { RAD, polarWorld } from './world';
-
-export type LightingName = 'dia' | 'noite';
 
 /** Posição do sol (graus): azimute a partir do norte, no sentido horário, e elevação. */
 export function sunPosition(date: Date, lat: number, lng: number) {
@@ -37,13 +40,12 @@ export function sunDirection(azimuth: number, elevation: number, bearing: number
   return polarWorld(phi, ce, Math.sin(elevation * RAD)).normalize();
 }
 
+/** Exposição e mapeamento de tons da cena (o mesmo em todo lugar, inclusive na foto da vista). */
+export const TONE = { mapping: THREE.NeutralToneMapping, exposure: 0.8 };
+
 export interface LightingRig {
-  /** Exposição base do preset. */
-  exposure(): number;
   sun: THREE.DirectionalLight;
   hemi: THREE.HemisphereLight;
-  floods: THREE.SpotLight[];
-  apply(name: LightingName): void;
   dispose(): void;
 }
 
@@ -57,50 +59,40 @@ export interface RigOptions {
   shadowMapSize: number;
   /** Raio que a sombra precisa cobrir (m). */
   shadowRadius: number;
-  /** Refletores: posição de cada suporte no anel. */
-  floodPositions: THREE.Vector3[];
-  onEmissive: (night: boolean) => void;
 }
+
+/** Valores da luz (a página de dev pode trocar para comparar: ?ajuste=sol,ceu,amb,exp,sombra). */
+export const LIGHT = { sun: 3.0, hemi: 0.58, env: 0.16, exposure: TONE.exposure, shadow: 0.68, sky: '#EEF0F2', ground: '#A39A8A' };
 
 export function createLighting(o: RigOptions): LightingRig {
   const { scene, renderer } = o;
   const pmrem = new THREE.PMREMGenerator(renderer);
 
-  // ── dia: o céu só vira luz ambiente
+  // sol do horário do jogo; à noite ou muito baixo, uma tarde clara (alto o bastante para a
+  // sombra da marquise não cobrir as arquibancadas de baixo)
   const sp = sunPosition(o.matchDate, o.latitude, o.longitude);
-  // Jogo à noite ou sol muito baixo: o preset de dia usa um fim de tarde plausível.
-  const el = sp.elevation > 12 ? sp.elevation : 34;
-  const az = sp.elevation > 12 ? sp.azimuth : 290;
+  const el = sp.elevation > 30 ? Math.min(sp.elevation, 68) : 46;
+  const az = sp.elevation > 30 ? sp.azimuth : 300;
   const dir = sunDirection(az, el, o.bearing);
+
+  // céu físico só como luz ambiente (reflexos suaves e o azul do céu nas sombras)
   const skyScene = new THREE.Scene();
   const sky = new Sky();
   sky.scale.setScalar(1000);
   const su = sky.material.uniforms as Record<string, { value: unknown }>;
-  su.turbidity!.value = 3.2;
-  su.rayleigh!.value = 1.1;
-  su.mieCoefficient!.value = 0.0035;
-  su.mieDirectionalG!.value = 0.82;
+  su.turbidity!.value = 6;
+  su.rayleigh!.value = 1.4;
+  su.mieCoefficient!.value = 0.005;
+  su.mieDirectionalG!.value = 0.7;
   (su.sunPosition!.value as THREE.Vector3).copy(dir);
   skyScene.add(sky);
-  const groundEnv = new THREE.Mesh(new THREE.CircleGeometry(900, 32), new THREE.MeshBasicMaterial({ color: '#4d4a43' }));
+  const groundEnv = new THREE.Mesh(new THREE.CircleGeometry(900, 32), new THREE.MeshBasicMaterial({ color: '#6b665c' }));
   groundEnv.rotation.x = -Math.PI / 2;
   groundEnv.position.y = -2;
   skyScene.add(groundEnv);
-  const envDay = pmrem.fromScene(skyScene, 0.02).texture;
+  const env = pmrem.fromScene(skyScene, 0.04).texture;
 
-  // ── noite: ambiente escuro com os refletores acesos em volta
-  const nightEnvScene = new THREE.Scene();
-  nightEnvScene.background = new THREE.Color('#05060A');
-  const lampMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(16, 15.4, 14.6) });
-  for (const p of o.floodPositions) {
-    const b = new THREE.Mesh(new THREE.BoxGeometry(6, 1.6, 1), lampMat);
-    b.position.copy(p).multiplyScalar(0.3);
-    b.lookAt(0, b.position.y, 0);
-    nightEnvScene.add(b);
-  }
-  const envNight = pmrem.fromScene(nightEnvScene, 0.04).texture;
-
-  const sun = new THREE.DirectionalLight('#FFF1DA', 4.0);
+  const sun = new THREE.DirectionalLight('#FFF3E2', LIGHT.sun);
   sun.position.copy(dir).multiplyScalar(600);
   sun.target.position.set(0, 0, 0);
   sun.castShadow = true;
@@ -115,54 +107,26 @@ export function createLighting(o: RigOptions): LightingRig {
   sc.updateProjectionMatrix();
   sun.shadow.normalBias = 0.05;
   sun.shadow.bias = -0.0002;
-  sun.shadow.radius = 3;
-  sun.shadow.intensity = 0.85;
+  sun.shadow.radius = 4;
+  // sombra de dia claro: escurece, não apaga
+  sun.shadow.intensity = LIGHT.shadow;
 
-  const hemi = new THREE.HemisphereLight('#CFE0F5', '#6E7A52', 0.42);
-
-  // refletores: um subconjunto dos suportes vira luz de verdade (o resto é só o brilho)
-  const floods: THREE.SpotLight[] = [];
-  const step = Math.max(1, Math.round(o.floodPositions.length / 10));
-  o.floodPositions.forEach((p, i) => {
-    if (i % step) return;
-    // cone fechado mirando o campo: as arquibancadas logo abaixo do refletor ficam fora do cone
-    const s = new THREE.SpotLight('#F4F1FF', 0, 0, 36 * RAD, 0.7, 1.3);
-    s.position.copy(p);
-    // mira um pouco além do centro, para iluminar também a arquibancada do outro lado
-    s.target.position.set(-p.x * 0.3, 0, -p.z * 0.3);
-    s.castShadow = false;
-    floods.push(s);
-    scene.add(s, s.target);
-  });
+  // preenchimento: céu claro em cima, chão quente embaixo
+  const hemi = new THREE.HemisphereLight(LIGHT.sky, LIGHT.ground, LIGHT.hemi);
 
   scene.add(sun, sun.target, hemi);
-
-  let current: LightingName = 'dia';
-  function apply(name: LightingName) {
-    current = name;
-    const night = name === 'noite';
-    sun.visible = !night;
-    scene.environment = night ? envNight : envDay;
-    scene.environmentIntensity = night ? 0.4 : 0.05;
-    hemi.intensity = night ? 0.18 : 0.42;
-    hemi.color.set(night ? '#7F8FB5' : '#CFE0F5');
-    hemi.groundColor.set(night ? '#2A2622' : '#6E7A52');
-    for (const f of floods) f.intensity = night ? 520 : 0;
-    scene.fog = null;
-    renderer.toneMappingExposure = night ? 1.0 : 0.85;
-    renderer.shadowMap.needsUpdate = true;
-    o.onEmissive(night);
-  }
+  scene.environment = env;
+  scene.environmentIntensity = LIGHT.env;
+  scene.fog = null;
+  renderer.toneMapping = TONE.mapping;
+  renderer.toneMappingExposure = LIGHT.exposure;
+  renderer.shadowMap.needsUpdate = true;
 
   return {
-    exposure: () => (current === 'noite' ? 1.0 : 0.85),
     sun,
     hemi,
-    floods,
-    apply,
     dispose() {
-      envDay.dispose();
-      envNight.dispose();
+      env.dispose();
       pmrem.dispose();
     },
   };

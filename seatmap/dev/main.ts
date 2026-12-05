@@ -3,24 +3,31 @@
  * a navegação de verdade (fase 3) e uma interface mínima no lugar da do app: breadcrumb, voltar e
  * etiqueta do toque longo. Na fase 5 essa interface é React Native por cima da WebView.
  *
- * Parâmetros: ?stadium=maracana&luz=dia|noite&tema=escuro|claro&q=alto|baixo
+ * Parâmetros: ?stadium=maracana&tema=escuro|claro&q=alto|baixo
  *   &movimento=reduzido&destaque=<setor>&ir=<setor>[/<bloco>]&esgotado=<setores>&fps&sempainel
  */
 import * as THREE from 'three';
 
 import { bestSeats, generateAvailability, type Scenario } from '../../src/services/seatmap/occupancy';
-import type { StadiumSpec } from '../../src/services/seatmap/types';
+import type { StadiumSpec, Surroundings } from '../../src/services/seatmap/types';
 import { SeatMapController } from '../web/controller';
-import type { LightingName } from '../web/lighting';
 import type { FromScene, NavTarget, SectorSaleState } from '../web/protocol';
 import { detectQuality, type QualityName } from '../web/quality';
+import { LIGHT } from '../web/lighting';
 import { Stage, type ThemeName } from '../web/stage';
 import { DevUI, PRICE } from './ui';
 
 const params = new URLSearchParams(location.search);
 const stadiumId = params.get('stadium') ?? 'maracana';
-const lighting = (params.get('luz') as LightingName) ?? 'dia';
 const theme = (params.get('tema') as ThemeName) ?? 'escuro';
+// ?ajuste=sol,ceu,amb,exp,sombra[,corCeu,corChao]: compara valores de luz (só na página de dev)
+{
+  const a = (params.get('ajuste') ?? '').split(',');
+  const n = (i: number, k: 'sun' | 'hemi' | 'env' | 'exposure' | 'shadow') => a[i] && (LIGHT[k] = Number(a[i]));
+  n(0, 'sun'); n(1, 'hemi'); n(2, 'env'); n(3, 'exposure'); n(4, 'shadow');
+  if (a[5]) LIGHT.sky = '#' + a[5];
+  if (a[6]) LIGHT.ground = '#' + a[6];
+}
 const highlight = params.get('destaque');
 const reducedMotion = params.get('movimento') === 'reduzido' || matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -65,6 +72,13 @@ async function main() {
   const probe = document.createElement('canvas').getContext('webgl2');
   const quality = (params.get('q') as QualityName) ?? detectQuality(probe);
   const spec = (await fetch(`/assets/stadiums/${stadiumId}/seatmap/stadium.spec.json`).then((r) => r.json())) as StadiumSpec;
+  // vizinhança (opcional; ?entorno=0 para ver sem)
+  const surroundings =
+    params.get('entorno') === '0'
+      ? undefined
+      : ((await fetch(`/assets/stadiums/${stadiumId}/seatmap/surroundings.json`)
+          .then((r) => (r.ok ? r.json() : undefined))
+          .catch(() => undefined)) as Surroundings | undefined);
   const matchDate = new Date(params.get('data') ?? '2026-12-05T16:00:00-03:00');
 
   // estado de venda de demonstração: fora da venda (cativas, imprensa, Leste Mais) e o visitante
@@ -74,8 +88,8 @@ async function main() {
   for (const id of (params.get('esgotado') ?? '').split(',').filter(Boolean)) states[id] = 2;
 
   const t0 = performance.now();
-  const stage = new Stage({ canvas, quality, lighting, theme, matchDate });
-  stage.load(spec);
+  const stage = new Stage({ canvas, quality, theme, matchDate });
+  stage.load(spec, surroundings);
   const readyMs = Math.round(performance.now() - t0);
 
   const crumbs = document.getElementById('crumbs')!;
@@ -235,6 +249,7 @@ async function main() {
   };
 
   controller = new SeatMapController(stage, canvas, { emit: emitWithUI, reducedMotion, sectorStates: states, availability: av });
+  (window as unknown as { ctl: SeatMapController }).ctl = controller;
   renderCrumbs({ level: 'estadio' });
   backBtn.onclick = () => controller.back();
   window.addEventListener('keydown', (e) => {

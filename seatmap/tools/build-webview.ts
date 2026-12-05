@@ -5,7 +5,7 @@
  *    embutidos. Funciona sem internet (texturas, céu e luz são gerados na página).
  *    Não leva dados: a especificação chega do app pela mensagem `init`.
  * 2. src/services/seatmap/generated/<estádio>.js: a especificação do estádio num módulo que o
- *    Metro importa.
+ *    Metro importa; <estádio>-entorno.js: a vizinhança recortada (`seat:entorno`), se existir.
  *
  * Uso: npx tsx seatmap/tools/build-webview.ts   (parte de `npm run seat:build`)
  */
@@ -53,15 +53,23 @@ async function main() {
     );
     fs.writeFileSync(path.join(gen, `${id}.d.ts`), "import type { StadiumSpec } from '../types';\n\ndeclare const spec: StadiumSpec;\nexport default spec;\n");
     console.log(`ok src/services/seatmap/generated/${id}.js`);
+    const sur = path.join(ROOT, 'assets/stadiums', id, 'seatmap/surroundings.json');
+    if (fs.existsSync(sur)) {
+      const txt = JSON.stringify(JSON.stringify(JSON.parse(fs.readFileSync(sur, 'utf8'))));
+      fs.writeFileSync(path.join(gen, `${id}-entorno.js`), `// Gerado por seatmap/tools/build-webview.ts a partir de assets/stadiums/${id}/seatmap/surroundings.json. Não editar.\nexport default JSON.parse(${txt});\n`);
+      fs.writeFileSync(path.join(gen, `${id}-entorno.d.ts`), "import type { Surroundings } from '../types';\n\ndeclare const data: Surroundings;\nexport default data;\n");
+      console.log(`ok src/services/seatmap/generated/${id}-entorno.js`);
+    }
   }
+  const withSur = STADIUMS.filter((id) => fs.existsSync(path.join(ROOT, 'assets/stadiums', id, 'seatmap/surroundings.json')));
   // índice por id do estádio: o serviço escolhe a especificação pelo local da partida, sem nome no código
   fs.writeFileSync(
     path.join(gen, 'index.js'),
-    `// Gerado por seatmap/tools/build-webview.ts. Não editar.\n${STADIUMS.map((id, i) => `import s${i} from './${id}';`).join('\n')}\n\nexport const specs = { ${STADIUMS.map((id, i) => `${JSON.stringify(id)}: s${i}`).join(', ')} };\n`
+    `// Gerado por seatmap/tools/build-webview.ts. Não editar.\n${STADIUMS.map((id, i) => `import s${i} from './${id}';`).join('\n')}\n${withSur.map((id) => `import e_${id} from './${id}-entorno';`).join('\n')}\n\nexport const specs = { ${STADIUMS.map((id, i) => `${JSON.stringify(id)}: s${i}`).join(', ')} };\nexport const surroundings = { ${withSur.map((id) => `${JSON.stringify(id)}: e_${id}`).join(', ')} };\n`
   );
   fs.writeFileSync(
     path.join(gen, 'index.d.ts'),
-    "import type { StadiumSpec } from '../types';\n\n/** Especificações dos estádios com mapa de compra, por id do local da partida. */\nexport declare const specs: Record<string, StadiumSpec>;\n"
+    "import type { StadiumSpec, Surroundings } from '../types';\n\n/** Especificações dos estádios com mapa de compra, por id do local da partida. */\nexport declare const specs: Record<string, StadiumSpec>;\n/** Vizinhança recortada de cada estádio (OpenStreetMap), quando existe. */\nexport declare const surroundings: Record<string, Surroundings>;\n"
   );
 }
 

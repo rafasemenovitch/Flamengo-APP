@@ -59,7 +59,6 @@ export function SeatMapDemoControls() {
       <Row title="Mapa 3D em Comprar ingresso" field="enabled" options={[[false, 'Desligado'], [true, 'Ligado']]} />
       <Row title="Ocupação" field="scenario" options={[['normal', 'Normal'], ['lotado', 'Lotado'], ['metade', 'Metade'], ['vazio', 'Vazio']]} />
       <Row title="Setor esgotado" field="soldOutSector" options={[[null, 'Nenhum'], ['oeste-inferior', 'Oeste Inf.'], ['norte-inferior', 'Norte']]} />
-      <Row title="Luz" field="lighting" options={[['auto', 'Pelo horário'], ['dia', 'Dia'], ['noite', 'Noite']]} />
       <Row title="Qualidade" field="quality" options={[['auto', 'Automática'], ['alto', 'Alta'], ['baixo', 'Baixa']]} />
       <Row
         title="Plano de sócio"

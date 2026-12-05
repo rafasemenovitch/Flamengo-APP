@@ -311,7 +311,7 @@ export function buildBowl(spec: StadiumSpec, layout: StadiumLayout, q: Quality):
   }
 
   const cg = concrete.build();
-  const cm = new THREE.Mesh(cg, Object.assign(concreteMaterial('#FFFFFF'), { side: THREE.DoubleSide }));
+  const cm = new THREE.Mesh(cg, Object.assign(concreteMaterial('#DAD7D0'), { side: THREE.DoubleSide }));
   cm.name = 'bowl-concrete';
   cm.castShadow = true;
   cm.receiveShadow = true;

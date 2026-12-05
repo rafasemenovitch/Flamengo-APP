@@ -118,7 +118,7 @@ export interface ShellBuild {
   envelope: Envelope;
   ground: THREE.Mesh;
   floodFaces: THREE.MeshStandardMaterial;
-  /** Posição dos refletores (para as luzes da noite). */
+  /** Posição dos refletores (apagados: a cena é sempre de dia). */
   floodPositions: THREE.Vector3[];
   setGroundFade: (inner: number, outer: number) => void;
 }
@@ -216,7 +216,7 @@ export function buildShell(spec: StadiumSpec, layout: StadiumLayout): ShellBuild
       }
     }
   }
-  const shellMat = new THREE.MeshStandardMaterial({ color: '#FFFFFF', roughness: 0.82, metalness: 0, vertexColors: true });
+  const shellMat = new THREE.MeshStandardMaterial({ color: '#D9D6CF', roughness: 0.86, metalness: 0, vertexColors: true });
   const shell = new THREE.Mesh(b.build(), shellMat);
   shell.name = 'shell';
   shell.castShadow = true;

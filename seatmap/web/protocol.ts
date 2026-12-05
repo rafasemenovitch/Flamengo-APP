@@ -4,7 +4,7 @@
  * a cena só desenha, anima a câmera e avisa dos toques.
  */
 import type { Scenario } from '../../src/services/seatmap/occupancy';
-import type { StadiumSpec } from '../../src/services/seatmap/types';
+import type { StadiumSpec, Surroundings } from '../../src/services/seatmap/types';
 
 /**
  * Ocupação da partida: a cena e o app calculam a mesma, determinística, a partir destes parâmetros
@@ -21,7 +21,6 @@ export interface OccupancyParams {
 
 export type Level = 'estadio' | 'setor' | 'bloco';
 export type Theme = 'escuro' | 'claro';
-export type LightingPreset = 'dia' | 'noite';
 export type QualityProfile = 'alto' | 'baixo';
 
 /** Estado de venda de cada setor na partida: 0 à venda, 1 fora da venda (visitante, cativas), 2 esgotado. */
@@ -38,8 +37,9 @@ export type ToScene =
   | {
       type: 'init';
       spec: StadiumSpec;
+      /** Vizinhança real recortada (OpenStreetMap), só para ambientar. */
+      surroundings?: Surroundings;
       theme: Theme;
-      lighting: LightingPreset;
       quality?: QualityProfile;
       /** Data e hora do jogo (ISO), para a posição do sol. */
       matchDate: string;
@@ -49,7 +49,6 @@ export type ToScene =
     }
   | { type: 'setSectorStates'; states: Record<string, SectorSaleState> }
   | { type: 'setTheme'; theme: Theme }
-  | { type: 'setLighting'; lighting: LightingPreset }
   | { type: 'setQuality'; quality: QualityProfile }
   /** Espaço coberto pela interface do app (fração da altura da tela). */
   | { type: 'setInsets'; top: number; bottom: number }

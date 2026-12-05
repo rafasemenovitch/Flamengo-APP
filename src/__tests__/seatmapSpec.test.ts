@@ -149,3 +149,24 @@ describe('gerador genérico', () => {
     expect(rowLabel(4, 'numeros')).toBe('5');
   });
 });
+
+describe('vizinhança do estádio (cena de compra)', () => {
+  const sur = readJson('assets/stadiums/maracana/seatmap/surroundings.json');
+
+  it('vem do OpenStreetMap, com a licença registrada', () => {
+    expect(sur.source).toMatch(/OpenStreetMap/);
+    expect(sur.source).toMatch(/ODbL/);
+  });
+
+  it('é recortada num raio curto (ambienta, não é mapa)', () => {
+    expect(sur.radius).toBeLessThanOrEqual(400);
+    for (const [u, v] of sur.trees) expect(Math.hypot(u, v)).toBeLessThan(sur.radius);
+    for (const r of sur.roads) expect(r.pts.length).toBeGreaterThan(1);
+  });
+
+  it('não tem luz de noite na cena (a compra é sempre de dia)', () => {
+    const src = fs.readFileSync(path.join(ROOT, 'seatmap/web/lighting.ts'), 'utf8');
+    expect(src).not.toMatch(/'noite'/);
+    expect(fs.readFileSync(path.join(ROOT, 'seatmap/web/protocol.ts'), 'utf8')).not.toMatch(/setLighting/);
+  });
+});

@@ -8,6 +8,8 @@
  * - Toque × arraste: só é toque se o dedo andou menos de 8 px e durou menos de 300 ms. Girar a
  *   câmera nunca seleciona nada.
  * - Toque longo (450 ms parado): etiqueta sem navegar. Toque duplo fora de alvo: aproxima um passo.
+ * - A pinça também anda entre os níveis: aproximar além do limite entra no setor (ou no bloco) que
+ *   está entre os dedos; afastar além do limite volta um nível. A passagem é um voo curto, sem salto.
  *
  * Só a cena: a interface (breadcrumb, folhas, etiquetas) é de quem hospeda, pelas mensagens.
  */
@@ -25,8 +27,21 @@ const TAP_MOVE = 8;
 const TAP_TIME = 300;
 const LONG_PRESS = 450;
 const DOUBLE_TAP = 300;
-/** Área de toque de uma cadeira: 44 pt de diâmetro em volta do dedo. */
+/** Área de toque de uma cadeira: 44 pt de diâmetro em volta do dedo (mais, se a cadeira está grande na tela). */
 const SEAT_RADIUS = 22;
+/** Largura de uma cadeira (m), para saber o tamanho dela na tela. */
+const SEAT_WIDTH = 0.5;
+/**
+ * Pinça entre níveis, em frações da distância de chegada de cada nível: abaixo de IN entra no
+ * nível de baixo; acima de OUT volta um nível. Os limites dos controles ficam um pouco além,
+ * para o gesto "empurrar" até a troca.
+ */
+const ZOOM = {
+  estadio: { in: 0.8, min: 0.72, max: 1.25 },
+  setor: { in: 0.66, out: 1.3, min: 0.55, max: 1.4 },
+  /** No bloco a pinça chega até as cadeiras (distância mínima em metros). */
+  bloco: { out: 1.75, minMeters: 3.2, max: 1.85 },
+};
 /** Uma ocupada só "responde" ao toque se o dedo caiu praticamente em cima dela. */
 const OCCUPIED_RADIUS = 10;
 
@@ -72,6 +87,13 @@ export class SeatMapController {
   private longTimer = 0;
   private longFired = false;
   private lastTap?: { x: number; y: number; t: number };
+  /** Pinça ou roda em curso: onde (tela) e até quando conta como gesto de zoom. */
+  private zoomAt = { x: 0, y: 0 };
+  private zoomUntil = 0;
+  /** Depois de uma troca de nível pela pinça, só um gesto novo troca de novo. */
+  private zoomLock = false;
+  /** Distância de chegada do nível atual (base dos limites da pinça). */
+  private levelDist = 1;
 
   constructor(
     private stage: Stage,
@@ -85,6 +107,8 @@ export class SeatMapController {
     c.smoothTime = 0.18;
     c.draggingSmoothTime = 0.08;
     c.dollyToCursor = true;
+    // pinça mais responsiva: um gesto de dedos leva de um nível ao outro
+    c.dollySpeed = 1.6;
     c.touches.one = CameraControls.ACTION.TOUCH_ROTATE;
     c.touches.two = CameraControls.ACTION.TOUCH_DOLLY_TRUCK;
     c.touches.three = CameraControls.ACTION.NONE;
@@ -97,6 +121,7 @@ export class SeatMapController {
     canvas.addEventListener('pointermove', this.onMove);
     canvas.addEventListener('pointerup', this.onUp);
     canvas.addEventListener('pointercancel', this.onCancel);
+    canvas.addEventListener('wheel', this.onWheel, { passive: true });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     // sem o "clique" sintético que o navegador gera no fim do toque: ele cairia na interface que
     // acabou de aparecer embaixo do dedo (o card da cadeira, por exemplo)
@@ -180,8 +205,9 @@ export class SeatMapController {
     if (t.level === 'bloco' && t.blockId) {
       const b = st.blockAnchor(t.blockId);
       if (!b) return null;
-      const dist = THREE.MathUtils.clamp((b.width / 2 / Math.tan(hHalf)) * 1.6, 34, 110);
-      return this.facing(b.point, dist, 26, 4);
+      // perto: as cadeiras do bloco já aparecem uma a uma; a pinça chega até a cadeira
+      const dist = THREE.MathUtils.clamp((b.width / 2 / Math.tan(hHalf)) * 0.45, 26, 48);
+      return this.facing(b.point, dist, 30, 2);
     }
     return null;
   }
@@ -203,18 +229,19 @@ export class SeatMapController {
   private applyLimits(level: Level, pose: Pose) {
     const c = this.controls;
     const dist = pose.position.distanceTo(pose.target);
+    this.levelDist = dist;
     const box = new THREE.Box3();
     if (level === 'estadio') {
-      c.minDistance = dist * 0.5;
-      c.maxDistance = dist * 1.25;
+      c.minDistance = dist * ZOOM.estadio.min;
+      c.maxDistance = dist * ZOOM.estadio.max;
       c.minPolarAngle = 6 * RAD;
       c.maxPolarAngle = 55 * RAD;
       c.minAzimuthAngle = -Infinity;
       c.maxAzimuthAngle = Infinity;
       box.setFromCenterAndSize(pose.target, new THREE.Vector3(140, 40, 160));
     } else {
-      c.minDistance = level === 'bloco' ? 12 : dist * 0.4;
-      c.maxDistance = dist * (level === 'bloco' ? 1.8 : 1.5);
+      c.minDistance = level === 'bloco' ? ZOOM.bloco.minMeters : dist * ZOOM.setor.min;
+      c.maxDistance = dist * (level === 'bloco' ? ZOOM.bloco.max : ZOOM.setor.max);
       c.minPolarAngle = (level === 'bloco' ? 40 : 30) * RAD;
       c.maxPolarAngle = 84 * RAD;
       // gira até ~55° para cada lado da vista de frente: o setor nunca some de vista
@@ -227,7 +254,7 @@ export class SeatMapController {
     c.setBoundary(box);
   }
 
-  goTo(target: NavTarget, animate = true) {
+  goTo(target: NavTarget, animate = true, gentle = false) {
     const pose = this.poseFor(target);
     if (!pose) return;
     const prev = this.state;
@@ -256,7 +283,7 @@ export class SeatMapController {
     } else if (this.o.reducedMotion) {
       this.fadeTo(pose, finish);
     } else {
-      this.flyTo(pose, finish);
+      this.flyTo(pose, finish, gentle);
     }
     if (prev.level !== target.level || prev.sectorId !== target.sectorId || prev.blockId !== target.blockId)
       this.o.emit({ type: 'levelChanged', target });
@@ -415,13 +442,14 @@ export class SeatMapController {
     return { position: this.stage.camera.position.clone(), target };
   }
 
-  private flyTo(to: Pose, done: () => void) {
+  private flyTo(to: Pose, done: () => void, gentle = false) {
     const from = this.currentPose();
     const d = from.position.distanceTo(to.position);
-    // arco de drone: o ponto de controle sobe acima do meio do caminho
+    // arco de drone: o ponto de controle sobe acima do meio do caminho. Pela pinça, o voo continua
+    // o gesto: quase reto e mais curto
     const ctrl = from.position.clone().lerp(to.position, 0.5);
-    ctrl.y += Math.min(120, 0.22 * d + 6);
-    const duration = THREE.MathUtils.clamp(1000 + d * 1.1, 1000, 1600);
+    ctrl.y += gentle ? Math.min(20, 0.05 * d) : Math.min(120, 0.22 * d + 6);
+    const duration = gentle ? THREE.MathUtils.clamp(650 + d * 0.8, 650, 1000) : THREE.MathUtils.clamp(1000 + d * 1.1, 1000, 1600);
     this.controls.enabled = false;
     from.fov = this.stage.camera.fov;
     to.fov ??= BASE_FOV;
@@ -476,6 +504,7 @@ export class SeatMapController {
       changed = true;
     } else {
       changed = this.controls.update(dt);
+      if (changed && now < this.zoomUntil) this.zoomAcross();
     }
     if (this.stage.parts?.seats.update(now)) changed = true;
     if (changed) {
@@ -515,14 +544,32 @@ export class SeatMapController {
   private onMove = (e: PointerEvent) => {
     const p = this.pointers.get(e.pointerId);
     if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > TAP_MOVE) this.cancelLong();
+    if (this.pointers.size >= 2) {
+      // pinça: o ponto entre os dedos é para onde se aproxima (e qual setor ou bloco entra)
+      const now = new Map(this.pointers);
+      now.set(e.pointerId, { x: e.clientX, y: e.clientY, t: 0 });
+      const pts = [...now.values()].slice(0, 2);
+      this.zoomAt = { x: (pts[0]!.x + pts[1]!.x) / 2, y: (pts[0]!.y + pts[1]!.y) / 2 };
+      this.zoomUntil = performance.now() + 250;
+    }
   };
+  private onWheel = (e: WheelEvent) => {
+    this.zoomAt = { x: e.clientX, y: e.clientY };
+    // a roda não tem "soltar os dedos": um gesto novo é uma pausa de 350 ms
+    window.clearTimeout(this.wheelTimer);
+    this.wheelTimer = window.setTimeout(() => (this.zoomLock = false), 350);
+    this.zoomUntil = performance.now() + 250;
+  };
+  private wheelTimer = 0;
   private onCancel = (e: PointerEvent) => {
     this.pointers.delete(e.pointerId);
+    if (!this.pointers.size) this.zoomLock = false;
     this.cancelLong();
   };
   private onUp = (e: PointerEvent) => {
     const p = this.pointers.get(e.pointerId);
     this.pointers.delete(e.pointerId);
+    if (!this.pointers.size) this.zoomLock = false;
     this.cancelLong();
     if (this.longFired) {
       this.longFired = false;
@@ -549,6 +596,43 @@ export class SeatMapController {
   }
   private saleState(sectorId: string): SectorSaleState {
     return this.states[sectorId] ?? 0;
+  }
+
+  /**
+   * Pinça (ou roda) passou do limite do nível: troca de nível sem parar o movimento. Aproximar entra
+   * no setor ou bloco que está entre os dedos; afastar volta um nível.
+   */
+  private zoomAcross() {
+    if (this.zoomLock || this.view || this.flight) return;
+    const s = this.state;
+    const ratio = this.controls.distance / this.levelDist;
+    const go = (t: NavTarget) => {
+      this.zoomLock = true;
+      this.zoomUntil = 0;
+      this.goTo(t, true, true);
+    };
+    if (s.level === 'estadio' && ratio < ZOOM.estadio.in) {
+      const hit = this.pickAt(this.zoomAt.x, this.zoomAt.y);
+      const sector = hit && this.stage.spec!.sectors.find((z) => z.id === hit.sectorId);
+      if (hit && sector?.purchasable && this.saleState(hit.sectorId) === 0) {
+        this.o.emit({ type: 'sectorTapped', sectorId: hit.sectorId, available: true });
+        go({ level: 'setor', sectorId: hit.sectorId });
+      }
+      return;
+    }
+    if (s.level === 'setor') {
+      if (ratio > ZOOM.setor.out) return go({ level: 'estadio' });
+      if (ratio < ZOOM.setor.in) {
+        const hit = this.pickAt(this.zoomAt.x, this.zoomAt.y);
+        const sector = this.stage.spec!.sectors.find((z) => z.id === s.sectorId);
+        if (hit?.kind === 'block' && hit.blockId && hit.sectorId === s.sectorId && sector?.seatingRule === 'assentoMarcado') {
+          this.o.emit({ type: 'blockTapped', blockId: hit.blockId, sectorId: hit.sectorId });
+          go({ level: 'bloco', sectorId: hit.sectorId, blockId: hit.blockId });
+        }
+      }
+      return;
+    }
+    if (s.level === 'bloco' && ratio > ZOOM.bloco.out) go({ level: 'setor', sectorId: s.sectorId });
   }
 
   private onTap(x: number, y: number) {
@@ -598,9 +682,14 @@ export class SeatMapController {
     const seats = this.stage.parts?.seats;
     if (!seats || !this.av || !seats.seats.length) return false;
     const r = this.canvas.getBoundingClientRect();
-    const { any, free } = seats.nearest(this.stage.camera, r.width, r.height, x - r.left, y - r.top, SEAT_RADIUS);
-    if (!any || any.dist > SEAT_RADIUS * 2) return false;
-    if (!free || (any.state !== 0 && any.dist < OCCUPIED_RADIUS && free.dist > OCCUPIED_RADIUS * 2)) {
+    // de perto a cadeira ocupa muitos pontos na tela: a área de toque cresce junto
+    const cam = this.stage.camera;
+    const seatPx = (SEAT_WIDTH / (2 * Math.tan((cam.fov / 2) * RAD) * Math.max(1, this.controls.distance))) * r.height;
+    const radius = Math.max(SEAT_RADIUS, seatPx * 0.7);
+    const { any, free } = seats.nearest(cam, r.width, r.height, x - r.left, y - r.top, radius);
+    if (!any || any.dist > radius * 2) return false;
+    const occ = Math.max(OCCUPIED_RADIUS, radius * 0.45);
+    if (!free || (any.state !== 0 && any.dist < occ && free.dist > occ * 2)) {
       if (any.state !== 0) this.o.emit({ type: 'seatUnavailableTapped', seatId: any.seat.id, x: x - r.left, y: y - r.top });
       return true;
     }
@@ -669,6 +758,8 @@ export class SeatMapController {
     this.canvas.removeEventListener('pointermove', this.onMove);
     this.canvas.removeEventListener('pointerup', this.onUp);
     this.canvas.removeEventListener('pointercancel', this.onCancel);
+    this.canvas.removeEventListener('wheel', this.onWheel);
+    window.clearTimeout(this.wheelTimer);
     this.controls.dispose();
   }
 }

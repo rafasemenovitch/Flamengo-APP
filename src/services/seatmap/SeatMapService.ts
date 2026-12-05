@@ -5,7 +5,7 @@
 import type { PurchaseResult, TicketType } from '@/types/tickets';
 
 import type { Availability, Scenario } from './occupancy';
-import type { StadiumSpec } from './types';
+import type { StadiumSpec, Surroundings } from './types';
 
 /** Parâmetros da ocupação da partida (a cena calcula a mesma a partir deles). */
 export interface OccupancyInfo {
@@ -37,8 +37,8 @@ export interface MatchSeatMap {
   /** Preço do camarote inteiro por camarote. */
   boxPrices: Record<string, number>;
   espacoFlaPlus: number;
-  /** Preset de luz pelo horário do jogo (ou o forçado na demonstração). */
-  lighting: 'dia' | 'noite';
+  /** Vizinhança real do estádio (OpenStreetMap), só para ambientar a cena. */
+  surroundings?: Surroundings;
 }
 
 export interface Hold {
