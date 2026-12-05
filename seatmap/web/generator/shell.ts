@@ -17,6 +17,9 @@ export interface Envelope {
   /** Raio (m) e altura (m) do topo da arquibancada em cada passo de 0,5°. */
   r: Float64Array;
   h: Float64Array;
+  /** Fundo do anel que existe de fato em cada passo (antes de preencher os vãos dos cantos). */
+  rawR: Float64Array;
+  rawH: Float64Array;
   /** Raio externo do anel branco e da base da fachada. */
   rimOuter: (phi: number) => number;
   rimHeight: (phi: number) => number;
@@ -49,6 +52,8 @@ export function outerEnvelope(spec: StadiumSpec, layout: StadiumLayout): Envelop
       }
     }
   }
+  const rawR = Float64Array.from(r),
+    rawH = Float64Array.from(h);
   // preenche vãos de até 12° entre anéis superiores
   const maxGap = Math.round(12 / STEP);
   for (let i = 0; i < N; i++) {
@@ -105,7 +110,7 @@ export function outerEnvelope(spec: StadiumSpec, layout: StadiumLayout): Envelop
   const base = (phi: number) => rimOuter(phi) + spec.rim.exterior.batter * rimHeight(phi);
   let maxRadius = 0;
   for (let i = 0; i < N; i++) maxRadius = Math.max(maxRadius, base(i * STEP));
-  return { r, h, rimOuter, rimHeight, base, maxRadius };
+  return { r, h, rawR, rawH, rimOuter, rimHeight, base, maxRadius };
 }
 
 export interface ShellBuild {
@@ -151,6 +156,21 @@ export function buildShell(spec: StadiumSpec, layout: StadiumLayout): ShellBuild
       col(white, 0.96),
       col(white, 0.96),
     ]);
+    // cantos: onde o anel cobre um vão entre anéis superiores, uma rampa contínua liga o fundo
+    // da arquibancada que existe ao anel (na cor do anel, lida de cima como parte dele)
+    const raw0 = at(env.rawR, i),
+      raw1 = at(env.rawR, i + 1);
+    if (r0 - raw0 > 2 || r1 - raw1 > 2) {
+      const rh0 = at(env.rawH, i),
+        rh1 = at(env.rawH, i + 1);
+      const slope = new THREE.Vector3(0, 1, 0).add(in0.clone().multiplyScalar(0.6)).normalize();
+      b.quad([polarWorld(p0, raw0, rh0 + 0.6), polarWorld(p1, raw1, rh1 + 0.6), polarWorld(p1, r1, top1), polarWorld(p0, r0, top0)], slope, [
+        col(white, 0.84),
+        col(white, 0.84),
+        col(white, 0.95),
+        col(white, 0.95),
+      ]);
+    }
     // anel branco: topo plano
     const o0 = env.rimOuter(p0),
       o1 = env.rimOuter(p1);

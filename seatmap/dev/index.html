@@ -35,6 +35,58 @@
         display: block;
         touch-action: none;
       }
+      /* topo: voltar + breadcrumb (no app é React Native, com os componentes do design system) */
+      #top {
+        position: fixed;
+        left: 0;
+        right: 0;
+        top: 0;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding: 10px 16px 6px 8px;
+        min-height: 44px;
+        background: var(--bg);
+        border-bottom: 1px solid var(--line);
+      }
+      #back {
+        width: 44px;
+        height: 44px;
+        border: 0;
+        border-radius: 22px;
+        background: transparent;
+        color: var(--ink);
+        font: 28px/1 'Schibsted', sans-serif;
+        padding-bottom: 4px;
+      }
+      #crumbs {
+        display: flex;
+        align-items: center;
+        flex-wrap: nowrap;
+        overflow: hidden;
+        white-space: nowrap;
+        gap: 2px;
+        padding-left: 8px;
+      }
+      #crumbs button {
+        border: 0;
+        background: transparent;
+        padding: 6px 2px;
+        color: var(--ink2);
+        font: 14px/20px 'Schibsted', sans-serif;
+      }
+      #crumbs button.here {
+        color: var(--ink);
+        font: 16px/22px 'Anybody Display', sans-serif;
+      }
+      #crumbs .sep {
+        color: var(--ink2);
+        margin: 0 4px;
+        font: 15px/20px 'Schibsted', sans-serif;
+      }
+      .cap {
+        font-size: 116.3%;
+      }
       /* etiqueta do setor: cartão compacto acima do ponto, com o ponto na cor de seleção */
       #label {
         position: fixed;
@@ -46,7 +98,6 @@
         position: absolute;
         left: 0;
         bottom: 14px;
-        transform: translateX(-50%);
         padding: 10px 14px 11px;
         background: var(--card);
         color: var(--ink);
@@ -109,6 +160,7 @@
   </head>
   <body>
     <canvas id="scene"></canvas>
+    <div id="top"><button id="back" aria-label="Voltar" hidden>‹</button><nav id="crumbs" aria-label="Onde você está"></nav></div>
     <div id="label" hidden></div>
     <div id="panel">
       <button data-set="luz=dia">Dia</button>
@@ -117,10 +169,7 @@
       <button data-set="tema=claro">Claro</button>
       <button data-set="q=alto">Alto</button>
       <button data-set="q=baixo">Baixo</button>
-      <button data-set="cam=aerea">Aérea</button>
-      <button data-set="cam=perto">Perto</button>
-      <button data-set="cam=dentro">Dentro</button>
-      <button data-set="destaque=oeste-inferior">Destaque</button>
+      <button data-set="movimento=reduzido">Reduzir movimento</button>
       <span id="perf"></span>
     </div>
     <script src="./build/main.js"></script>

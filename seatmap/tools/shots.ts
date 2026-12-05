@@ -8,7 +8,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { chromium } from 'playwright-core';
+import { chromium, type Page } from 'playwright-core';
 
 import { serve } from './serve';
 
@@ -20,12 +20,31 @@ const CHROME =
     fs.existsSync(p)
   );
 
+/**
+ * Passos com o dedo (eventos de toque de verdade, não chamadas diretas): `tap`, `longpress` e
+ * `drag` em setor ou bloco ('setor:oeste-inferior', 'bloco:102'), toque no breadcrumb, espera
+ * a câmera parar e prints no meio do caminho.
+ */
+type Step =
+  | { tap: string }
+  | { longpress: string }
+  | { drag: [number, number] }
+  | { crumb: 'estadio' | 'setor' }
+  | { wait: number }
+  | 'idle'
+  | { shot: string };
+
 type Shot = {
   name: string;
   url: string;
   /** Página de documento (largura de computador, página inteira) em vez de celular. */
   desktop?: boolean;
+  steps?: Step[];
+  /** Grava vídeo (.webm) do roteiro. */
+  video?: boolean;
 };
+
+const S = (q: string) => `seatmap/dev/index.html?sempainel&q=alto&${q}`;
 
 const PHASES: Record<string, Shot[]> = {
   '1': [
@@ -46,7 +65,106 @@ const PHASES: Record<string, Shot[]> = {
     { name: '10-desempenho-baixo', url: 'seatmap/dev/index.html?luz=dia&q=baixo&fps' },
     { name: '11-teste-aerea', url: 'seatmap/dev/index.html?stadium=_teste&luz=dia&tema=escuro&q=alto&sempainel' },
   ],
+  '3': [
+    { name: '01-estadio', url: S('luz=dia') },
+    { name: '02-setor-marcado', url: S('luz=dia'), steps: [{ tap: 'setor:oeste-inferior' }, 'idle'] },
+    { name: '03-bloco', url: S('luz=dia'), steps: [{ tap: 'setor:oeste-inferior' }, 'idle', { tap: 'bloco:102' }, 'idle'] },
+    { name: '04-setor-livre', url: S('luz=dia'), steps: [{ tap: 'setor:norte-inferior' }, 'idle'] },
+    { name: '05-toque-longo-estadio', url: S('luz=dia'), steps: [{ longpress: 'setor:leste-superior' }] },
+    { name: '06-toque-longo-bloco', url: S('luz=dia'), steps: [{ tap: 'setor:oeste-inferior' }, 'idle', { longpress: 'bloco:102' }] },
+    { name: '07-camarotes', url: S('luz=dia'), steps: [{ tap: 'setor:camarotes-oeste-2' }, 'idle'] },
+    { name: '08-giro-no-estadio', url: S('luz=dia'), steps: [{ drag: [150, -40] }, 'idle', { wait: 400 }] },
+    { name: '09-setor-noite', url: S('luz=noite'), steps: [{ tap: 'setor:leste-inferior' }, 'idle'] },
+    { name: '10-setor-esgotado', url: S('luz=dia&esgotado=sul-inferior'), steps: [{ longpress: 'setor:sul-inferior' }] },
+    { name: '11-tema-claro-bloco', url: S('luz=dia&tema=claro'), steps: [{ tap: 'setor:maracana-mais' }, 'idle', { tap: 'bloco:104' }, 'idle'] },
+    {
+      name: 'video-voos',
+      url: S('luz=dia'),
+      video: true,
+      steps: [
+        { wait: 900 },
+        { tap: 'setor:oeste-inferior' },
+        'idle',
+        { wait: 700 },
+        { tap: 'bloco:102' },
+        'idle',
+        { wait: 700 },
+        { crumb: 'setor' },
+        'idle',
+        { wait: 500 },
+        { crumb: 'estadio' },
+        'idle',
+        { wait: 600 },
+        { tap: 'setor:camarotes-oeste-2' },
+        'idle',
+        { wait: 700 },
+        { crumb: 'estadio' },
+        'idle',
+        { wait: 500 },
+        { longpress: 'setor:norte-inferior' },
+        { wait: 1200 },
+      ],
+    },
+    {
+      name: 'video-reduzir-movimento',
+      url: S('luz=dia&movimento=reduzido'),
+      video: true,
+      steps: [{ wait: 700 }, { tap: 'setor:oeste-inferior' }, 'idle', { wait: 600 }, { tap: 'bloco:102' }, 'idle', { wait: 600 }, { crumb: 'estadio' }, 'idle', { wait: 800 }],
+    },
+    {
+      name: 'video-noite',
+      url: S('luz=noite'),
+      video: true,
+      steps: [{ wait: 800 }, { tap: 'setor:leste-superior' }, 'idle', { wait: 700 }, { crumb: 'estadio' }, 'idle', { wait: 500 }, { tap: 'setor:maracana-mais' }, 'idle', { wait: 600 }, { tap: 'bloco:104' }, 'idle', { wait: 900 }],
+    },
+  ],
 };
+
+async function runSteps(page: Page, steps: Step[], out: string) {
+  const cdp = await page.context().newCDPSession(page);
+  const point = async (ref: string) => {
+    const [kind, id] = ref.split(':') as ['setor' | 'bloco', string];
+    const p = await page.evaluate(([k, i]) => (window as any).screenOf(k, i), [kind, id] as const);
+    if (!p) throw new Error(`sem ponto para ${ref}`);
+    return p as { x: number; y: number };
+  };
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x: number, y: number) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  for (const st of steps) {
+    if (st === 'idle') {
+      await page.waitForTimeout(120);
+      await page.waitForFunction(() => (window as any).isIdle(), null, { timeout: 8000 });
+      await page.waitForTimeout(260);
+    } else if ('tap' in st) {
+      const p = await point(st.tap);
+      await touch('touchStart', p.x, p.y);
+      await page.waitForTimeout(70);
+      await touch('touchEnd', p.x, p.y);
+    } else if ('longpress' in st) {
+      const p = await point(st.longpress);
+      await touch('touchStart', p.x, p.y);
+      await page.waitForTimeout(650);
+      await touch('touchEnd', p.x, p.y);
+      await page.waitForTimeout(120);
+    } else if ('drag' in st) {
+      const [dx, dy] = st.drag;
+      const x0 = 195,
+        y0 = 560;
+      await touch('touchStart', x0, y0);
+      for (let i = 1; i <= 16; i++) {
+        await page.waitForTimeout(16);
+        await touch('touchMove', x0 + (dx * i) / 16, y0 + (dy * i) / 16);
+      }
+      await touch('touchEnd', x0 + dx, y0 + dy);
+    } else if ('crumb' in st) {
+      await page.click(`#crumbs button[data-level=${st.crumb}]`);
+    } else if ('wait' in st) {
+      await page.waitForTimeout(st.wait);
+    } else if ('shot' in st) {
+      await page.screenshot({ path: path.join(out, `${st.shot}.jpg`), type: 'jpeg', quality: 88 });
+    }
+  }
+}
 
 async function main() {
   const phase = process.argv[2] ?? '1';
@@ -60,15 +178,32 @@ async function main() {
   const browser = await chromium.launch({ executablePath: CHROME, args: ['--use-angle=metal', '--enable-gpu'] });
   try {
     for (const s of shots) {
+      const tmpVideo = path.join(out, '.video');
       const ctx = await browser.newContext(
         s.desktop
           ? { viewport: { width: 1840, height: 1200 }, deviceScaleFactor: 1.5 }
-          : { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true }
+          : {
+              viewport: { width: 390, height: 844 },
+              deviceScaleFactor: s.video ? 2 : 3,
+              hasTouch: true,
+              isMobile: true,
+              ...(s.video ? { recordVideo: { dir: tmpVideo, size: { width: 390, height: 844 } } } : {}),
+            }
       );
       const page = await ctx.newPage();
       page.on('pageerror', (e) => console.error(`[${s.name}]`, e.message));
       await page.goto(`http://localhost:${PORT}/${s.url}`);
       await page.waitForFunction(() => document.body.dataset.ready, null, { timeout: 60000 });
+      if (s.steps) await runSteps(page, s.steps, out);
+      if (s.video) {
+        const video = page.video();
+        await ctx.close();
+        const file = path.join(out, `${s.name}.webm`);
+        if (video) fs.renameSync(await video.path(), file);
+        fs.rmSync(tmpVideo, { recursive: true, force: true });
+        console.log(`ok ${path.relative(ROOT, file)}`);
+        continue;
+      }
       // celular em JPEG (qualidade alta, ~10× menor); documentos em PNG
       const file = path.join(out, `${s.name}.${s.desktop ? 'png' : 'jpg'}`);
       await page.screenshot(s.desktop ? { path: file, fullPage: true } : { path: file, type: 'jpeg', quality: 88 });

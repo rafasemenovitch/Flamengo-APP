@@ -15,7 +15,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 
-import { StadiumLayout, spanAt } from '../../src/services/seatmap/layout';
+import { StadiumLayout, inSpan, spanAt, spanLength } from '../../src/services/seatmap/layout';
 import type { StadiumSpec } from '../../src/services/seatmap/types';
 import { buildBowl, type BowlBuild } from './generator/bowl';
 import { buildPitch, type PitchBuild } from './generator/pitch';
@@ -24,7 +24,7 @@ import { buildShell, type ShellBuild } from './generator/shell';
 import { buildStructure, type StructureBuild } from './generator/structure';
 import { createLighting, type LightingName, type LightingRig } from './lighting';
 import { resolveQuality, type Quality, type QualityName } from './quality';
-import { RAD, polarWorld } from './world';
+import { RAD, mod360, polarWorld } from './world';
 
 export type ThemeName = 'escuro' | 'claro';
 
@@ -189,40 +189,156 @@ export class Stage {
     this.requestRender();
   }
 
+  private bowlUniforms() {
+    const out: Record<string, { value: unknown }>[] = [];
+    for (const m of this.parts?.bowl.tiers.values() ?? []) {
+      const u = (m.material as THREE.Material).userData.uniforms as Record<string, { value: unknown }> | undefined;
+      if (u) out.push(u);
+    }
+    return out;
+  }
+  private sectorIndex(id: string | null | undefined) {
+    return id && this.spec ? this.spec.sectors.findIndex((s) => s.id === id) : -1;
+  }
+  private blockIndex(id: string | null | undefined) {
+    return id && this.spec ? this.spec.blocks.findIndex((b) => b.id === id) : -1;
+  }
+
   /** Destaca um setor com a cor de seleção do app (null limpa). */
   setHighlight(sectorId: string | null) {
-    const spec = this.spec;
-    if (!spec || !this.parts) return;
-    const idx = sectorId ? spec.sectors.findIndex((s) => s.id === sectorId) : -1;
-    for (const m of this.parts.bowl.tiers.values()) {
-      const u = (m.material as THREE.Material).userData.uniforms as { uHighlight: { value: number } } | undefined;
-      if (u) u.uHighlight.value = idx;
-    }
+    const idx = this.sectorIndex(sectorId);
+    for (const u of this.bowlUniforms()) u.uHighlight!.value = idx;
+    this.requestRender();
+  }
+  /** Destaca um bloco (nível bloco). */
+  setHighlightBlock(blockId: string | null) {
+    const idx = this.blockIndex(blockId);
+    for (const u of this.bowlUniforms()) u.uHighlightBlock!.value = idx;
+    this.requestRender();
+  }
+  /** Foco num setor: os outros recuam. */
+  setFocus(sectorId: string | null) {
+    const idx = this.sectorIndex(sectorId);
+    for (const u of this.bowlUniforms()) u.uFocus!.value = idx;
+    this.requestRender();
+  }
+  /** Estado de venda por setor: 0 à venda, 1 fora da venda, 2 esgotado. */
+  setSectorStates(states: Record<string, number>) {
+    const arr = new Array(64).fill(0);
+    this.spec?.sectors.forEach((s, i) => {
+      if (i < 64) arr[i] = states[s.id] ?? 0;
+    });
+    for (const u of this.bowlUniforms()) u.uState!.value = arr;
     this.requestRender();
   }
 
-  /** Ponto do setor para ancorar a etiqueta: meio da faixa dos blocos, meio da profundidade. */
+  /** Média angular (ponderada) de faixas, em graus. */
+  private meanPhi(items: { phi: number; w: number }[]) {
+    let x = 0,
+      y = 0;
+    for (const it of items) {
+      x += Math.cos(it.phi * RAD) * it.w;
+      y += Math.sin(it.phi * RAD) * it.w;
+    }
+    return mod360(Math.atan2(y, x) / RAD);
+  }
+
+  /** Ponto do setor para ancorar a etiqueta e mirar a câmera: meio da faixa, meio da profundidade. */
   sectorAnchor(sectorId: string) {
     const spec = this.spec!,
       layout = this.layout!;
     const blocks = spec.blocks.filter((b) => b.sectorId === sectorId);
-    if (!blocks.length) return null;
-    let sx = 0,
-      sy = 0,
-      w = 0,
-      h = 0,
-      r = 0;
-    for (const b of blocks) {
-      const phi = spanAt(b.span, 0.5);
-      sx += Math.cos(phi * RAD) * b.seats;
-      sy += Math.sin(phi * RAD) * b.seats;
-      const t = layout.tier(b.tierId);
-      r += (layout.front(t.id, phi) + layout.depth(t) * 0.55) * b.seats;
-      h += layout.rowHeight(t, Math.round(t.rows * 0.55)) * b.seats;
-      w += b.seats;
+    if (!blocks.length) {
+      const boxes = spec.boxes.filter((b) => b.sectorId === sectorId);
+      if (!boxes.length) return null;
+      const phi = this.meanPhi(boxes.map((b) => ({ phi: spanAt(b.span, 0.5), w: 1 })));
+      const ref = boxes[0]!;
+      return polarWorld(phi, layout.front(ref.ring.tierId, phi) + ref.ring.offset + ref.ring.depth / 2, ref.floor + ref.height / 2);
     }
-    const phi = Math.atan2(sy, sx) / RAD;
-    return polarWorld(phi, r / w, h / w);
+    // o meio do setor pode cair fora dele (o Oeste Inferior envolve o Maracanã Mais): nesse caso
+    // vale o bloco mais perto do meio, para a âncora sempre estar sobre uma cadeira do setor
+    const mean = this.meanPhi(blocks.map((b) => ({ phi: spanAt(b.span, 0.5), w: b.seats })));
+    const angDist = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180);
+    let block = blocks.find((b) => inSpan(b.span, mean));
+    if (!block)
+      block = [...blocks].sort((a, b) => angDist(spanAt(a.span, 0.5), mean) - angDist(spanAt(b.span, 0.5), mean) || b.seats - a.seats)[0]!;
+    const phi = block === blocks.find((b) => inSpan(b.span, mean)) ? mean : spanAt(block.span, 0.5);
+    const t = layout.tier(block.tierId);
+    return polarWorld(phi, layout.front(t.id, phi) + layout.depth(t) * 0.55, layout.rowHeight(t, Math.round(t.rows * 0.55)));
+  }
+
+  /** Centro de um bloco (meio da faixa e da profundidade) e a largura dele em metros. */
+  blockAnchor(blockId: string) {
+    const b = this.spec!.blocks.find((x) => x.id === blockId);
+    if (!b) return null;
+    const layout = this.layout!;
+    const t = layout.tier(b.tierId);
+    const phi = spanAt(b.span, 0.5);
+    const r = layout.front(t.id, phi) + layout.depth(t) * 0.5;
+    return { point: polarWorld(phi, r, layout.rowHeight(t, Math.round(t.rows * 0.5))), width: (spanLength(b.span) * RAD) * r, phi };
+  }
+
+  /** Largura (m) que o setor ocupa ao longo das arquibancadas. */
+  sectorWidth(sectorId: string) {
+    const spec = this.spec!,
+      layout = this.layout!;
+    let width = 0;
+    const byTier = new Map<string, number>();
+    for (const b of spec.blocks.filter((x) => x.sectorId === sectorId)) {
+      const phi = spanAt(b.span, 0.5);
+      const r = layout.front(b.tierId, phi) + layout.depth(layout.tier(b.tierId)) * 0.5;
+      byTier.set(b.tierId, (byTier.get(b.tierId) ?? 0) + spanLength(b.span) * RAD * r);
+    }
+    for (const v of byTier.values()) width = Math.max(width, v);
+    if (!width)
+      for (const bx of spec.boxes.filter((x) => x.sectorId === sectorId)) {
+        const phi = spanAt(bx.span, 0.5);
+        width += spanLength(bx.span) * RAD * (layout.front(bx.ring.tierId, phi) + bx.ring.offset);
+      }
+    return width;
+  }
+
+  /**
+   * O que está sob um ponto da tela (NDC −1..1): setor, bloco ou camarote. Só arquibancadas e
+   * camarotes respondem; o resto da cena é transparente ao toque.
+   */
+  pick(ndcX: number, ndcY: number) {
+    if (!this.parts || !this.spec) return null;
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2(ndcX, ndcY), this.camera);
+    const boxesMesh = this.parts.structure.group.getObjectByName('boxes');
+    const targets: THREE.Object3D[] = [...this.parts.bowl.tiers.values()];
+    if (boxesMesh) targets.push(boxesMesh);
+    const hit = ray.intersectObjects(targets, false)[0];
+    if (!hit) return null;
+    const point = hit.point.clone();
+    if (hit.object === boxesMesh) {
+      const phi = mod360((Math.atan2(point.x, -point.z) * 180) / Math.PI);
+      const box = this.spec.boxes
+        .filter((b) => inSpan(b.span, phi))
+        .sort((a, b) => Math.abs(point.y - (a.floor + a.height / 2)) - Math.abs(point.y - (b.floor + b.height / 2)))[0];
+      return box ? { kind: 'box' as const, sectorId: box.sectorId, boxId: box.id, point } : null;
+    }
+    const attr = (hit.object as THREE.Mesh).geometry.getAttribute('aSector') as THREE.BufferAttribute;
+    const vi = hit.face!.a;
+    let si = Math.round(attr.getX(vi)),
+      bi = Math.round(attr.getZ(vi));
+    if (si < 0) {
+      // escada ou divisória: vale o vértice vizinho do mesmo triângulo, ou o bloco pelo ângulo
+      for (const v of [hit.face!.b, hit.face!.c]) if (Math.round(attr.getX(v)) >= 0) {
+        si = Math.round(attr.getX(v));
+        bi = Math.round(attr.getZ(v));
+      }
+    }
+    if (si < 0) {
+      // ainda numa escada: o bloco do mesmo anel que contém o ângulo do ponto
+      const tierId = (hit.object as THREE.Mesh).userData.tierId as string;
+      const phi = mod360((Math.atan2(point.x, -point.z) * 180) / Math.PI);
+      const b = this.spec.blocks.find((x) => x.tierId === tierId && inSpan(x.span, phi));
+      if (!b) return null;
+      return { kind: 'block' as const, sectorId: b.sectorId, blockId: b.id, point };
+    }
+    return { kind: 'block' as const, sectorId: this.spec.sectors[si]!.id, blockId: bi >= 0 ? this.spec.blocks[bi]!.id : undefined, point };
   }
 
   /** Projeta um ponto da cena em pixels CSS do canvas. */
@@ -236,9 +352,11 @@ export class Stage {
    * Enquadra o estádio inteiro, centralizado: a distância e o alvo saem da projeção do contorno
    * (anel e base da fachada), com margem e espaço livre em cima e embaixo.
    */
-  frame(f: Framing) {
+  frame(f: Framing, apply = true): { position: THREE.Vector3; target: THREE.Vector3 } | null {
     const env = this.parts?.shell.envelope;
-    if (!env) return;
+    if (!env) return null;
+    const savedPos = this.camera.position.clone(),
+      savedQuat = this.camera.quaternion.clone();
     const margin = f.margin ?? 0.06;
     const top = f.topInset ?? 0,
       bottom = f.bottomInset ?? 0;
@@ -284,10 +402,18 @@ export class Stage {
         halfW = halfH * cam.aspect;
       target.addScaledVector(right, cx * halfW).addScaledVector(upv, cy * halfH);
     }
-    cam.position.copy(target).addScaledVector(dir, dist);
-    cam.lookAt(target);
-    this.target.copy(target);
-    this.requestRender();
+    const position = target.clone().addScaledVector(dir, dist);
+    if (apply) {
+      cam.position.copy(position);
+      cam.lookAt(target);
+      this.target.copy(target);
+      this.requestRender();
+    } else {
+      cam.position.copy(savedPos);
+      cam.quaternion.copy(savedQuat);
+      cam.updateMatrixWorld();
+    }
+    return { position, target };
   }
 
   resize() {

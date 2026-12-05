@@ -39,6 +39,9 @@ export function bowlMaterial(p: SeatPalette) {
     /** Setor em destaque (índice na especificação; −1 = nenhum) e a cor de seleção do app. */
     uHighlight: { value: -1 },
     uHighlightColor: { value: new THREE.Color(p.highlight ?? '#C8102E') },
+    uHighlightBlock: { value: -1 },
+    uFocus: { value: -1 },
+    uState: { value: new Array(64).fill(0) },
   };
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -46,16 +49,17 @@ export function bowlMaterial(p: SeatPalette) {
       .replace(
         '#include <common>',
         `#include <common>
-attribute vec4 aSeat; attribute vec3 aVom; attribute float aAO; attribute float aSeed; attribute vec2 aSector; attribute vec4 aEdge;
-varying vec4 vSeat; varying vec3 vVom; varying float vAO; varying float vSeed; varying vec2 vSector; varying vec4 vEdge;`
+attribute vec4 aSeat; attribute vec3 aVom; attribute float aAO; attribute float aSeed; attribute vec3 aSector; attribute vec4 aEdge;
+varying vec4 vSeat; varying vec3 vVom; varying float vAO; varying float vSeed; varying vec3 vSector; varying vec4 vEdge;`
       )
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvSeat = aSeat; vVom = aVom; vAO = aAO; vSeed = aSeed; vSector = aSector; vEdge = aEdge;`);
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
         `#include <common>
-varying vec4 vSeat; varying vec3 vVom; varying float vAO; varying float vSeed; varying vec2 vSector; varying vec4 vEdge;
+varying vec4 vSeat; varying vec3 vVom; varying float vAO; varying float vSeed; varying vec3 vSector; varying vec4 vEdge;
 uniform vec3 uWhite; uniform vec3 uPremiumFloor; uniform float uHighlight; uniform vec3 uHighlightColor;
+uniform float uHighlightBlock; uniform float uFocus; uniform float uState[64];
 uniform vec3 uPal[4]; uniform vec4 uFront; uniform vec4 uBack; uniform vec3 uConcrete; uniform vec3 uConcreteDark;
 float seatHash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
 vec4 seatWeights() { vec4 w = mix(uFront, uBack, clamp(vSeat.w, 0.0, 1.0)); return w / max(1e-4, w.x + w.y + w.z + w.w); }
@@ -132,8 +136,17 @@ float gSeatMask = 0.0; float gLocalAO = 1.0;`
     col = mix(col, uWhite, ringLine);
     gSeatMask *= 1.0 - max(sectorLine, ringLine);
   }
-  // destaque do setor escolhido: cor de seleção do app sobre as cadeiras
-  if (uHighlight >= 0.0 && abs(vSector.x - uHighlight) < 0.5) col = mix(col, uHighlightColor, 0.74) * 1.12;
+  // estado do setor: 1 = fora da venda (neutro), 2 = esgotado (apagado)
+  int si = int(vSector.x + 0.5);
+  float st = (vSector.x >= 0.0 && si < 64) ? uState[si] : 0.0;
+  float lum = dot(col, vec3(0.299, 0.587, 0.114));
+  if (st > 1.5) col = mix(col, vec3(lum * 0.55), 0.85);
+  else if (st > 0.5) col = mix(col, vec3(lum * 0.9 + 0.04), 0.7);
+  // foco num setor: os outros recuam (mais escuros e menos saturados)
+  if (uFocus >= 0.0 && vSector.x >= 0.0 && abs(vSector.x - uFocus) > 0.5) col = mix(col, vec3(lum), 0.55) * 0.62;
+  // destaque do setor ou do bloco escolhido: cor de seleção do app sobre as cadeiras
+  if ((uHighlight >= 0.0 && abs(vSector.x - uHighlight) < 0.5) || (uHighlightBlock >= 0.0 && abs(vSector.z - uHighlightBlock) < 0.5))
+    col = mix(col, uHighlightColor, 0.74) * 1.12;
   diffuseColor.rgb = col;
 }`
       )

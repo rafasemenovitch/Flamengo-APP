@@ -117,6 +117,7 @@ export function buildBowl(spec: StadiumSpec, layout: StadiumLayout, q: Quality):
   const whiteC = new THREE.Color(spec.rim.color);
   const whiteT = (v: number) => ({ color: [whiteC.r * v, whiteC.g * v, whiteC.b * v] });
   const sectorIndex = new Map(spec.sectors.map((x, i) => [x.id, i]));
+  const blockIndex = new Map(spec.blocks.map((x, i) => [x.id, i]));
   const premium = new Set(spec.sectors.filter((x) => x.kind === 'premium').map((x) => x.id));
   const tmp = new THREE.Vector3();
   const sw = spec.seat.width;
@@ -124,7 +125,7 @@ export function buildBowl(spec: StadiumSpec, layout: StadiumLayout, q: Quality):
   for (const tier of spec.tiers) {
     const mix = spec.seat.mix[tier.id] ?? Object.values(spec.seat.mix)[0]!;
     const mat = bowlMaterial({ colors: spec.seat.palette.map((p) => p.color), front: mix.front, back: mix.back, white: spec.rim.color });
-    const mb = new MeshBuilder({ aSeat: 4, aVom: 3, aAO: 1, aSeed: 1, aSector: 2, aEdge: 4 });
+    const mb = new MeshBuilder({ aSeat: 4, aVom: 3, aAO: 1, aSeed: 1, aSector: 3, aEdge: 4 });
     const up = new THREE.Vector3(0, 1, 0);
     const R = tier.rows;
     const rowH = (r: number) => layout.rowHeight(tier, r);
@@ -140,7 +141,9 @@ export function buildBowl(spec: StadiumSpec, layout: StadiumLayout, q: Quality):
       const startType = edgeType(tier.span ? si - 1 : (si - 1 + segs.length) % segs.length);
       const endType = edgeType(tier.span ? si + 1 : (si + 1) % segs.length);
       const n = seg.kind !== 'seats' ? 2 : Math.max(2, Math.ceil(seg.len / q.angularStep));
-      const sec = seg.block ? [sectorIndex.get(seg.block.sectorId) ?? -1, premium.has(seg.block.sectorId) ? 1 : 0] : [-1, 0];
+      const sec = seg.block
+        ? [sectorIndex.get(seg.block.sectorId) ?? -1, premium.has(seg.block.sectorId) ? 1 : 0, blockIndex.get(seg.block.id) ?? -1]
+        : [-1, 0, -1];
       const phis = Array.from({ length: n + 1 }, (_, i) => segAt(seg, i / n));
       const seed = seg.block ? hashString(seg.block.id) : 0;
       // comprimento de arco acumulado por fileira (centro do assento), para numerar as cadeiras

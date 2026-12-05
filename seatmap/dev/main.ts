@@ -1,122 +1,176 @@
 /**
- * Página de desenvolvimento do mapa de compra: a cena no navegador, com os mesmos dados do app.
+ * Página de desenvolvimento do mapa de compra: a cena no navegador, com os mesmos dados do app,
+ * a navegação de verdade (fase 3) e uma interface mínima no lugar da do app: breadcrumb, voltar e
+ * etiqueta do toque longo. Na fase 5 essa interface é React Native por cima da WebView.
+ *
  * Parâmetros: ?stadium=maracana&luz=dia|noite&tema=escuro|claro&q=alto|baixo
- *   &cam=aerea|perto|dentro&destaque=<id do setor>&fps
- * Na fase 2 a câmera é livre com o mouse, só para inspecionar; a navegação é a fase 3.
+ *   &movimento=reduzido&destaque=<setor>&ir=<setor>[/<bloco>]&esgotado=<setores>&fps&sempainel
  */
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 import type { StadiumSpec } from '../../src/services/seatmap/types';
+import { SeatMapController } from '../web/controller';
 import type { LightingName } from '../web/lighting';
+import type { FromScene, NavTarget, SectorSaleState } from '../web/protocol';
 import { detectQuality, type QualityName } from '../web/quality';
 import { Stage, type ThemeName } from '../web/stage';
-import { polarWorld } from '../web/world';
 
 const params = new URLSearchParams(location.search);
 const stadiumId = params.get('stadium') ?? 'maracana';
 const lighting = (params.get('luz') as LightingName) ?? 'dia';
 const theme = (params.get('tema') as ThemeName) ?? 'escuro';
-const camName = params.get('cam') ?? 'aerea';
 const highlight = params.get('destaque');
+const reducedMotion = params.get('movimento') === 'reduzido' || matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** Fundo e cores da etiqueta pelos tokens do app (bgCanvas, bgRaised, ink, hairline). */
+/** Fundo e cores da interface pelos tokens do app (bgCanvas, bgRaised, ink, hairline). */
 const THEME = {
   escuro: { bg: '#0A0A0B', card: '#151518', ink: '#F5F5F4', ink2: '#A6A6AD', line: '#26262B' },
   claro: { bg: '#F5F5F4', card: '#FFFFFF', ink: '#0A0A0B', ink2: '#4E4E55', line: '#DEDEE2' },
 } as const;
 
-/** Etiquetas de demonstração (na fase 5 vêm do SeatMapService, com o preço do plano do torcedor). */
-const LABELS: Record<string, { rule: string; from: string }> = {
-  'oeste-inferior': { rule: 'Lugar marcado', from: 'R$ 50' },
-  'maracana-mais': { rule: 'Lugar marcado', from: 'R$ 206' },
-  'norte-inferior': { rule: 'Lugar livre no setor', from: 'R$ 30' },
-  'leste-inferior': { rule: 'Lugar livre no setor', from: 'R$ 45' },
-  'leste-superior': { rule: 'Lugar livre no setor', from: 'R$ 35' },
+/** Preço "a partir de" por setor (demonstração; na fase 5 vem do SeatMapService pelo plano do torcedor). */
+const FROM: Record<string, string> = {
+  'oeste-inferior': 'R$ 50',
+  'maracana-mais': 'R$ 206',
+  'norte-inferior': 'R$ 30',
+  'norte-superior-2': 'R$ 30',
+  'norte-superior-5': 'R$ 30',
+  'sul-inferior': 'R$ 30',
+  'leste-inferior': 'R$ 45',
+  'leste-superior': 'R$ 35',
 };
 
 /** Correção das maiúsculas da Anybody (CLAUDE.md): maiúscula em palavra com minúsculas × 1,163. */
 function anybody(text: string) {
   return text
     .split(' ')
-    .map((w) => (/[a-zà-ú]/.test(w) ? w.replace(/[A-ZÀ-Ú]/g, (c) => `<span style="font-size:116.3%">${c}</span>`) : w))
+    .map((w) => (/[a-zà-ú]/.test(w) ? w.replace(/[A-ZÀ-Ú]/g, (c) => `<span class="cap">${c}</span>`) : w))
     .join(' ');
 }
 
 async function main() {
   const t = THEME[theme];
-  document.documentElement.style.background = t.bg;
+  const root = document.documentElement.style;
+  root.background = t.bg;
+  root.setProperty('--bg', t.bg);
+  root.setProperty('--card', t.card);
+  root.setProperty('--ink', t.ink);
+  root.setProperty('--ink2', t.ink2);
+  root.setProperty('--line', t.line);
   document.body.style.background = t.bg;
+
   const canvas = document.getElementById('scene') as HTMLCanvasElement;
   const probe = document.createElement('canvas').getContext('webgl2');
   const quality = (params.get('q') as QualityName) ?? detectQuality(probe);
   const spec = (await fetch(`/assets/stadiums/${stadiumId}/seatmap/stadium.spec.json`).then((r) => r.json())) as StadiumSpec;
-  // jogo de demonstração: sábado, 16h no Rio (o preset de noite ignora o horário)
   const matchDate = new Date(params.get('data') ?? '2026-12-05T16:00:00-03:00');
+
+  // estado de venda de demonstração: fora da venda (cativas, imprensa, Leste Mais) e o visitante
+  const visitor = new Set(spec.visitorPresets[spec.defaultVisitorPreset]?.sectorIds ?? []);
+  const states: Record<string, SectorSaleState> = {};
+  for (const s of spec.sectors) states[s.id] = !s.purchasable || visitor.has(s.id) ? 1 : 0;
+  for (const id of (params.get('esgotado') ?? '').split(',').filter(Boolean)) states[id] = 2;
+
   const t0 = performance.now();
   const stage = new Stage({ canvas, quality, lighting, theme, matchDate });
   stage.load(spec);
   const readyMs = Math.round(performance.now() - t0);
 
-  const controls = new OrbitControls(stage.camera, canvas);
-  controls.enableDamping = false;
-  controls.maxPolarAngle = Math.PI * 0.49;
-
-  // etiqueta do setor em destaque (na fase 5 é um componente React Native por cima da cena)
+  const crumbs = document.getElementById('crumbs')!;
+  const backBtn = document.getElementById('back') as HTMLButtonElement;
   const label = document.getElementById('label')!;
-  const placeLabel = () => {
-    if (!highlight) return;
-    const a = stage.sectorAnchor(highlight);
-    if (!a) return;
-    const p = stage.project(a);
-    label.style.transform = `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px)`;
-    // o cartão nunca sai da tela: 16 px de respiro dos dois lados
-    const card = label.querySelector<HTMLElement>('.card');
-    if (card) {
-      const w = card.offsetWidth;
-      const left = Math.min(Math.max(16, p.x - w / 2), window.innerWidth - 16 - w);
-      card.style.left = `${Math.round(left - p.x)}px`;
-      card.style.transform = 'none';
-    }
+  const log: FromScene[] = [];
+  /** Nome curto do setor no breadcrumb; quando dois setores têm o mesmo nome de ingresso, entra o nível. */
+  const sectorName = (id?: string) => {
+    const sec = spec.sectors.find((s) => s.id === id);
+    if (!sec) return '';
+    if (sec.kind === 'camarote') return sec.name.replace(/ \(.*\)$/, '').replace(/ e Tribuna/, '');
+    const twins = spec.sectors.filter((s) => s.ticketName === sec.ticketName).length;
+    return twins > 1 ? `${sec.ticketName} · nível ${sec.level}` : sec.ticketName;
   };
-  controls.addEventListener('change', () => {
-    stage.requestRender();
-    placeLabel();
+  const blockLabel = (id?: string) => spec.blocks.find((b) => b.id === id)?.label ?? '';
+  let controller: SeatMapController;
+
+  const renderCrumbs = (n: NavTarget) => {
+    const parts: { text: string; to: NavTarget }[] = [{ text: spec.name, to: { level: 'estadio' } }];
+    if (n.sectorId && n.level !== 'estadio') parts.push({ text: sectorName(n.sectorId), to: { level: 'setor', sectorId: n.sectorId } });
+    if (n.blockId && n.level === 'bloco') parts.push({ text: `Bloco ${blockLabel(n.blockId)}`, to: n });
+    crumbs.innerHTML = '';
+    parts.forEach((p, i) => {
+      if (i) crumbs.insertAdjacentHTML('beforeend', '<span class="sep">›</span>');
+      const b = document.createElement('button');
+      b.innerHTML = anybody(p.text);
+      b.className = i === parts.length - 1 ? 'here' : '';
+      b.dataset.level = p.to.level;
+      b.onclick = () => i < parts.length - 1 && controller.goTo(p.to);
+      crumbs.appendChild(b);
+    });
+    backBtn.hidden = n.level === 'estadio';
+  };
+
+  const showLabel = (html: string, x: number, y: number) => {
+    label.innerHTML = `<div class="card">${html}</div><i class="dot"></i>`;
+    label.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+    label.hidden = false;
+    const card = label.querySelector<HTMLElement>('.card')!;
+    const w = card.offsetWidth;
+    const left = Math.min(Math.max(16, x - w / 2), window.innerWidth - 16 - w);
+    card.style.left = `${Math.round(left - x)}px`;
+  };
+
+  const emit = (m: FromScene) => {
+    log.push(m);
+    if (m.type === 'levelChanged') {
+      renderCrumbs(m.target);
+      label.hidden = true;
+    }
+    if (m.type === 'longPressed') {
+      const sector = spec.sectors.find((s) => s.id === m.sectorId)!;
+      const st = states[m.sectorId] ?? 0;
+      let html = '';
+      if (m.kind === 'sector') {
+        const rule = sector.kind === 'camarote' ? 'Camarote' : sector.seatingRule === 'assentoMarcado' ? 'Lugar marcado' : 'Lugar livre no setor';
+        const detail = st === 2 ? 'Esgotado' : st === 1 ? 'Fora da venda' : FROM[m.sectorId] ? `${rule} · a partir de <b>${FROM[m.sectorId]}</b>` : rule;
+        html = `<div class="name">${anybody(sector.ticketName)}</div><div class="detail">${detail}</div>`;
+      } else if (m.kind === 'block') {
+        const b = spec.blocks.find((x) => x.id === m.id)!;
+        html = `<div class="name">Bloco ${b.label}</div><div class="detail">${sector.ticketName} · ${b.seats.toLocaleString('pt-BR')} lugares</div>`;
+      } else {
+        const bx = spec.boxes.find((x) => x.id === m.id)!;
+        html = `<div class="name">${anybody(bx.label)}</div><div class="detail">${bx.capacity ? `${bx.capacity} lugares` : 'Sem venda'}</div>`;
+      }
+      showLabel(html, m.x, m.y);
+    }
+    if (m.type === 'longPressEnded') window.setTimeout(() => (label.hidden = true), 1600);
+  };
+
+  controller = new SeatMapController(stage, canvas, { emit, reducedMotion, sectorStates: states });
+  renderCrumbs({ level: 'estadio' });
+  backBtn.onclick = () => controller.back();
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' || e.key === 'Backspace') controller.back();
   });
 
-  const setView = (name: string) => {
-    if (name === 'dentro') {
-      stage.camera.position.copy(polarWorld(95, 66, 14));
-      controls.target.copy(polarWorld(275, 20, 2));
-    } else if (name === 'perto') {
-      stage.frame({ elevation: 40, phi: 225, margin: -0.35 });
-      controls.target.copy(stage.target);
-    } else {
-      // tela principal: vista aérea entre 55° e 70°, o estádio inteiro centralizado, norte no alto
-      stage.frame({ elevation: 62, phi: 180, margin: 0.02 });
-      controls.target.copy(stage.target);
-    }
-    controls.update();
-    stage.requestRender();
-  };
-  setView(camName);
-
+  // destaque estático (prints da fase 2)
   if (highlight) {
     stage.setHighlight(highlight);
+    const a = stage.sectorAnchor(highlight);
     const sector = spec.sectors.find((s) => s.id === highlight);
-    const info = LABELS[highlight] ?? {
-      rule: sector?.seatingRule === 'assentoMarcado' ? 'Lugar marcado' : 'Lugar livre no setor',
-      from: '',
-    };
-    label.innerHTML = `<div class="card"><div class="name">${anybody(sector?.ticketName ?? highlight)}</div><div class="detail">${info.rule}${
-      info.from ? ` · a partir de <b>${info.from}</b>` : ''
-    }</div></div><i class="dot"></i>`;
-    label.style.setProperty('--card', t.card);
-    label.style.setProperty('--ink', t.ink);
-    label.style.setProperty('--ink2', t.ink2);
-    label.style.setProperty('--line', t.line);
-    label.hidden = false;
-    placeLabel();
+    if (a && sector) {
+      const p = stage.project(a);
+      const rule = sector.seatingRule === 'assentoMarcado' ? 'Lugar marcado' : 'Lugar livre no setor';
+      showLabel(
+        `<div class="name">${anybody(sector.ticketName)}</div><div class="detail">${rule}${FROM[highlight] ? ` · a partir de <b>${FROM[highlight]}</b>` : ''}</div>`,
+        p.x,
+        p.y
+      );
+    }
+  }
+  // ir direto a um nível: ?ir=oeste-inferior ou ?ir=oeste-inferior/104
+  const ir = params.get('ir');
+  if (ir) {
+    const [sectorId, blockId] = ir.split('/');
+    controller.goTo(blockId ? { level: 'bloco', sectorId, blockId } : { level: 'setor', sectorId }, false);
   }
 
   // painel
@@ -134,23 +188,39 @@ async function main() {
   if (params.has('sempainel')) document.getElementById('panel')!.remove();
   window.addEventListener('resize', () => {
     stage.resize();
-    setView(camName);
-    placeLabel();
+    controller.goTo(controller.state, false);
+  });
+
+  // ganchos para o roteiro de prints e vídeos (seatmap/tools/shots.ts)
+  Object.assign(window, {
+    stage,
+    controller,
+    sceneLog: log,
+    /** Ponto de tela (px) de um setor ou bloco, para tocar nele. */
+    screenOf(kind: 'setor' | 'bloco', id: string) {
+      const a = kind === 'setor' ? stage.sectorAnchor(id) : stage.blockAnchor(id)?.point;
+      return a ? stage.project(a) : null;
+    },
+    /** Se a câmera parou (fim de voo ou de gesto). */
+    isIdle: () => !controller.isMoving,
   });
 
   // fps medido por 2 s girando a câmera (só quando pedido: ?fps)
   if (params.has('fps')) {
     let frames = 0;
     const start = performance.now();
+    const target = new THREE.Vector3();
+    controller.controls.getTarget(target);
+    controller.controls.enabled = false;
     const spin = () => {
       frames++;
-      stage.camera.position.sub(controls.target).applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.6 / 120).add(controls.target);
-      stage.camera.lookAt(controls.target);
+      stage.camera.position.sub(target).applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.6 / 120).add(target);
+      stage.camera.lookAt(target);
       stage.renderNow(true);
       if (performance.now() - start < 2000) requestAnimationFrame(spin);
       else {
         const fps = Math.round((frames * 1000) / (performance.now() - start));
-        const st = stage.stats; // último quadro rápido: uma passada só da cena
+        const st = stage.stats;
         stage.onRender = undefined;
         stage.renderNow();
         perf.textContent = `${quality} · em movimento: ${fps} fps, ${st.drawCalls} draw calls, ${(st.triangles / 1000).toFixed(0)} mil triângulos por quadro${
@@ -162,9 +232,7 @@ async function main() {
     requestAnimationFrame(spin);
     return;
   }
-  // pronto depois de dois quadros (a sombra e o pós já desenhados)
   requestAnimationFrame(() => requestAnimationFrame(() => (document.body.dataset.ready = '1')));
-  Object.assign(window, { stage });
 }
 
 main().catch((e) => {
