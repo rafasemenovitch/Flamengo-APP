@@ -18,8 +18,8 @@ const priceOf = (s: SectorOffer, t: TicketType) =>
   t === 'full' ? s.priceFull : t === 'half' ? s.priceHalf : s.priceMember;
 
 /**
- * Compra de ingresso. Com a chave `seatMap3D` ligada (painel da demonstração), a escolha do lugar é
- * o mapa 3D; desligada, a compra continua a de sempre, até a aprovação da troca (fase 6).
+ * Compra de ingresso: a escolha do lugar é o mapa 3D. A compra antiga fica como reserva: estádio
+ * sem mapa (jogo fora de casa) e a chave `seatMap3D` desligada no painel da demonstração.
  */
 export function TicketPurchaseScreen(props: RootScreenProps<'TicketPurchase'>) {
   const { enabled } = useSeatMapDemo();

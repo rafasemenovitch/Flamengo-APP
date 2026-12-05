@@ -1,7 +1,7 @@
 /**
  * Controles escondidos do mapa de compra na demonstração (painel da Home):
- * - `enabled`: a chave `seatMap3D`. Ligada, "Comprar ingresso" abre o mapa 3D; desligada, a
- *   compra antiga continua igual (até a aprovação da troca, na fase 6);
+ * - `enabled`: a chave `seatMap3D`. Ligada (padrão desde a fase 6), "Comprar ingresso" abre o
+ *   mapa 3D; desligada, volta a compra antiga (reserva para a apresentação, se o aparelho falhar);
  * - ocupação forçada (lotado, metade, vazio, setor esgotado);
  * - perfil de qualidade (a luz é sempre de dia);
  * - plano de sócio (para ver os preços mudarem).
@@ -19,11 +19,11 @@ export interface SeatMapDemoState {
 
 type Listener = (s: SeatMapDemoState) => void;
 
-/** Na versão web (verificação visual), `?mapa3d=1` liga a chave sem abrir o painel. */
-const fromUrl = typeof window !== 'undefined' && typeof window.location?.search === 'string' && window.location.search.includes('mapa3d=1');
+/** Na versão web (verificação visual), `?mapa3d=0` desliga a chave sem abrir o painel. */
+const offByUrl = typeof window !== 'undefined' && typeof window.location?.search === 'string' && window.location.search.includes('mapa3d=0');
 
 let state: SeatMapDemoState = {
-  enabled: fromUrl,
+  enabled: !offByUrl,
   scenario: 'normal',
   soldOutSector: null,
   quality: 'auto',

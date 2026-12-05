@@ -1,6 +1,7 @@
 /**
  * Controles escondidos do mapa de compra (painel da demonstração, toque longo no topo da Home):
- * ligar o mapa 3D na compra, forçar ocupação e setor esgotado, luz, qualidade e plano de sócio.
+ * desligar o mapa 3D na compra (volta a compra antiga), forçar ocupação e setor esgotado, qualidade
+ * e plano de sócio.
  */
 import { Pressable, View } from 'react-native';
 
@@ -56,7 +57,7 @@ export function SeatMapDemoControls() {
   return (
     <View style={{ marginTop: 12, gap: 10 }}>
       <Text variant="titleL">Mapa de compra</Text>
-      <Row title="Mapa 3D em Comprar ingresso" field="enabled" options={[[false, 'Desligado'], [true, 'Ligado']]} />
+      <Row title="Mapa 3D em Comprar ingresso" field="enabled" options={[[true, 'Ligado'], [false, 'Compra antiga']]} />
       <Row title="Ocupação" field="scenario" options={[['normal', 'Normal'], ['lotado', 'Lotado'], ['metade', 'Metade'], ['vazio', 'Vazio']]} />
       <Row title="Setor esgotado" field="soldOutSector" options={[[null, 'Nenhum'], ['oeste-inferior', 'Oeste Inf.'], ['norte-inferior', 'Norte']]} />
       <Row title="Qualidade" field="quality" options={[['auto', 'Automática'], ['alto', 'Alta'], ['baixo', 'Baixa']]} />
