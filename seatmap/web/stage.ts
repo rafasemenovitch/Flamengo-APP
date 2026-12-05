@@ -255,7 +255,7 @@ export class Stage {
       const ref = boxes[0]!;
       return polarWorld(phi, layout.front(ref.ring.tierId, phi) + ref.ring.offset + ref.ring.depth / 2, ref.floor + ref.height / 2);
     }
-    // o meio do setor pode cair fora dele (o Oeste Inferior envolve o Maracanã Mais): nesse caso
+    // o meio do setor pode cair fora dele (um setor que envolve uma área premium): nesse caso
     // vale o bloco mais perto do meio, para a âncora sempre estar sobre uma cadeira do setor
     const mean = this.meanPhi(blocks.map((b) => ({ phi: spanAt(b.span, 0.5), w: b.seats })));
     const angDist = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180);
