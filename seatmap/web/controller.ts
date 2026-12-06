@@ -83,6 +83,11 @@ export class SeatMapController {
   private insets = { top: 0, bottom: 0 };
   private flight?: { from: Pose; to: Pose; ctrl: THREE.Vector3; start: number; duration: number; done: () => void };
   private last = performance.now();
+  /** Quadros em movimento: média do tempo por quadro, há quanto tempo está lento, contagem para o fps. */
+  private frameEma = 1 / 60;
+  private slowSince = 0;
+  private moveFrames = 0;
+  private moveStart = 0;
   private moving = false;
   private settleTimer = 0;
   private raf = 0;
@@ -592,13 +597,36 @@ export class SeatMapController {
     }
     if (this.stage.parts?.seats.update(now)) changed = true;
     if (changed) {
-      if (!this.moving) this.o.emit({ type: 'labels', items: [] });
+      if (!this.moving) {
+        this.o.emit({ type: 'labels', items: [] });
+        this.moveFrames = 0;
+        this.moveStart = now;
+      }
       this.moving = true;
       this.stage.renderNow(true);
       this.settle();
+      this.adapt(now, dt);
     }
     this.raf = requestAnimationFrame(this.loop);
   };
+
+  /**
+   * Qualidade que se ajusta ao aparelho: abaixo de ~28 quadros por segundo por mais de 1,2 s em
+   * movimento, a cena desce um passo (resolução, depois oclusão).
+   */
+  private adapt(now: number, dt: number) {
+    this.moveFrames++;
+    if (dt <= 0 || dt > 0.5) return; // primeiro quadro depois de parado
+    this.frameEma = this.frameEma * 0.9 + dt * 0.1;
+    if (this.frameEma > 1 / 28) {
+      if (!this.slowSince) this.slowSince = now;
+      else if (now - this.slowSince > 1200) {
+        this.slowSince = 0;
+        this.frameEma = 1 / 60;
+        this.stage.degrade();
+      }
+    } else this.slowSince = 0;
+  }
 
   /** Quando a câmera para, um desenho com a qualidade cheia. */
   private settle() {
@@ -608,6 +636,10 @@ export class SeatMapController {
       this.moving = false;
       this.stage.renderNow(false);
       this.emitLabels();
+      // fps do último movimento (o app mostra no painel de demonstração; a página de dev também)
+      const secs = (performance.now() - this.moveStart - 140) / 1000;
+      if (this.moveFrames > 10 && secs > 0.2)
+        this.o.emit({ type: 'perf', fps: Math.round(this.moveFrames / secs), drawCalls: this.stage.stats.drawCalls, triangles: this.stage.stats.triangles });
     }, 140);
   }
 

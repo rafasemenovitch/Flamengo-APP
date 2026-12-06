@@ -114,4 +114,9 @@ window.addEventListener('resize', () => {
   if (controller) controller.goTo(controller.state, false);
 });
 window.addEventListener('error', (e) => emit({ type: 'error', message: e.message }));
+// o sistema derrubou o contexto 3D (memória, aplicativo em segundo plano): o app oferece recarregar
+document.getElementById('scene')?.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault();
+  emit({ type: 'error', message: 'contexto 3D perdido' });
+});
 emit({ type: 'loaded' });

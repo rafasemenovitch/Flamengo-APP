@@ -7,13 +7,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, Image, Pressable, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, BackHandler, Image, Platform, Pressable, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button, DemoBadge, ErrorState, Text, useTheme } from '@/design-system';
 import { useAsync } from '@/hooks/useAsync';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
-import { services } from '@/services';
+import { seatMapDemo, services } from '@/services';
 import { StadiumLayout } from '@/services/seatmap/layout';
 import { bestSeats, nearestGroup } from '@/services/seatmap/occupancy';
 import type { Hold, MatchSeatMap } from '@/services/seatmap/SeatMapService';
@@ -59,6 +59,8 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
   const [loaded, setLoaded] = useState(false);
   const [ready, setReady] = useState(false);
   const [sceneError, setSceneError] = useState(false);
+  /** Trocar a chave remonta a cena do zero ("Tentar de novo"). */
+  const [sceneKey, setSceneKey] = useState(0);
   const initSent = useRef<string | null>(null);
   const [nav, setNav] = useState<NavTarget>({ level: 'estadio' });
   const [quantity, setQuantity] = useState(1);
@@ -114,6 +116,49 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
     if (ready) scene.current?.send({ type: 'setQuantity', quantity });
   }, [ready, quantity]);
 
+  // a cena não ficou pronta em 15 s (aparelho sem 3D, memória): erro com a lista e "Tentar de novo"
+  useEffect(() => {
+    if (ready || sceneError || !map) return;
+    const t = setTimeout(() => setSceneError(true), 15000);
+    return () => clearTimeout(t);
+  }, [ready, sceneError, map, sceneKey]);
+  const retryScene = () => {
+    initSent.current = null;
+    setLoaded(false);
+    setReady(false);
+    setSceneError(false);
+    setSceneKey((k) => k + 1);
+  };
+
+  // qualidade trocada no painel da demonstração: a cena recomeça no perfil novo
+  const qualitySeen = useRef(demo.quality);
+  useEffect(() => {
+    if (qualitySeen.current === demo.quality) return;
+    qualitySeen.current = demo.quality;
+    initSent.current = null;
+    setLoaded(false);
+    setReady(false);
+    setSceneError(false);
+    setSceneKey((k) => k + 1);
+  }, [demo.quality]);
+
+  // leitor de tela ligado: a lista acessível abre sozinha (a cena 3D não é navegável por ele)
+  const listShown = useRef(false);
+  useEffect(() => {
+    // na web não dá para saber (o React Native Web responde sempre "ligado"): só no aparelho
+    if (!map || listShown.current || Platform.OS === 'web') return;
+    let alive = true;
+    AccessibilityInfo.isScreenReaderEnabled().then((on) => {
+      if (alive && on && !listShown.current) {
+        listShown.current = true;
+        setListOpen(true);
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [map]);
+
   const sector = (id?: string) => map?.spec.sectors.find((s) => s.id === id);
   const sectorLabel = (id?: string) => {
     const s = sector(id);
@@ -146,6 +191,8 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
         return setReady(true);
       case 'error':
         return setSceneError(true);
+      case 'perf':
+        return seatMapDemo.set({ perf: { fps: m.fps, drawCalls: m.drawCalls, triangles: m.triangles } });
       case 'levelChanged':
         setNav(m.target);
         setTag(null);
@@ -614,7 +661,10 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bgCanvas }}>
-      <SeatMapView ref={scene} onMessage={onMessage} background={colors.bgCanvas} />
+      {/* o leitor de tela não usa a cena 3D: o caminho dele é a lista (abre sozinha) */}
+      <View style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <SeatMapView key={sceneKey} ref={scene} onMessage={onMessage} background={colors.bgCanvas} />
+      </View>
 
       {/* carregando: o nome do estádio enquanto a cena monta (sem spinner genérico) */}
       {!ready && !sceneError ? (
@@ -628,7 +678,11 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
       {sceneError ? (
         <View style={{ position: 'absolute', left: L.gutter, right: L.gutter, top: height * 0.35, gap: 12 }}>
           <Text variant="titleM">O mapa 3D não abriu neste aparelho.</Text>
+          <Text variant="bodyS" tone="secondary">
+            Dá para escolher o lugar pela lista, com os mesmos preços.
+          </Text>
           <Button label="Escolher pela lista" onPress={() => setListOpen(true)} />
+          <Button label="Tentar de novo" variant="secondary" onPress={retryScene} />
         </View>
       ) : null}
 
@@ -686,7 +740,7 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
       {tag ? <SceneTag x={tag.x} y={tag.y} title={tag.title} detail={tag.detail} width={width} /> : null}
 
       {/* vizinhança do OpenStreetMap (ODbL): atribuição enquanto ela aparece */}
-      {level === 'estadio' && map?.surroundings && mode.kind === 'browse' ? (
+      {level === 'estadio' && map?.surroundings && mode.kind === 'browse' && ready && !sceneError ? (
         <Text variant="caption" tone="secondary" style={{ position: 'absolute', right: L.gutter, bottom: sheetH + 6 }} pointerEvents="none">
           © OpenStreetMap
         </Text>
@@ -715,7 +769,7 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
             )}
           </View>
         </SafeAreaView>
-      ) : sheet ? (
+      ) : sheet && !sceneError ? (
         <Sheet
           onLayoutHeight={setSheetH}
           onDismiss={(mode.kind === 'browse' && level !== 'estadio') || mode.kind === 'seat' || mode.kind === 'box' ? () => void goBack() : undefined}

@@ -170,3 +170,13 @@ describe('vizinhança do estádio (cena de compra)', () => {
     expect(fs.readFileSync(path.join(ROOT, 'seatmap/web/protocol.ts'), 'utf8')).not.toMatch(/setLighting/);
   });
 });
+
+describe('perfis de qualidade (celular)', () => {
+  it('sombra assada cabe na memória de vídeo de um celular (≤ 2048)', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { QUALITY } = require('../../seatmap/web/quality');
+    expect(QUALITY.alto.shadowMapSize).toBeLessThanOrEqual(2048);
+    expect(QUALITY.baixo.shadowMapSize).toBeLessThanOrEqual(1024);
+    expect(QUALITY.baixo.post).toBe(false);
+  });
+});

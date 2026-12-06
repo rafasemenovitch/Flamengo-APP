@@ -15,6 +15,8 @@ export interface SeatMapDemoState {
   quality: 'auto' | 'alto' | 'baixo';
   /** null: o plano do torcedor de demonstração. */
   planId: string | null;
+  /** Último movimento medido na cena (fps, desenhos e triângulos por quadro). Só leitura. */
+  perf?: { fps: number; drawCalls: number; triangles: number };
 }
 
 type Listener = (s: SeatMapDemoState) => void;

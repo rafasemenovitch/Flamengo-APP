@@ -1,6 +1,10 @@
 /**
- * Perfis de qualidade. "alto": sombras de 4096, oclusão de tela (GTAO), bloom e MSAA, pixel ratio
- * até 2. "baixo": sem pós-processamento, sombra de 2048, pixel ratio 1,5.
+ * Perfis de qualidade. "alto": sombra de 2048, oclusão de tela (GTAO) e MSAA, pixel ratio até 2.
+ * "baixo": sem pós-processamento, sombra de 1024, pixel ratio 1,5. A sombra é assada uma vez; 4096
+ * custava ~64 MB de memória de vídeo, demais para a WebView de um celular.
+ *
+ * Os dois perfis ainda se ajustam no aparelho: se a câmera anda abaixo de ~28 quadros por segundo,
+ * a resolução desce em passos até 1× (e, no alto, a oclusão sai). Ver Stage.degrade.
  */
 export type QualityName = 'alto' | 'baixo';
 
@@ -17,8 +21,8 @@ export interface Quality {
 }
 
 export const QUALITY: Record<QualityName, Omit<Quality, 'pixelRatio'> & { maxPixelRatio: number }> = {
-  alto: { name: 'alto', maxPixelRatio: 2, shadowMapSize: 4096, post: true, msaa: 4, angularStep: 0.75, treeDensity: 1 },
-  baixo: { name: 'baixo', maxPixelRatio: 1.5, shadowMapSize: 2048, post: false, msaa: 0, angularStep: 1.25, treeDensity: 0.45 },
+  alto: { name: 'alto', maxPixelRatio: 2, shadowMapSize: 2048, post: true, msaa: 4, angularStep: 0.75, treeDensity: 1 },
+  baixo: { name: 'baixo', maxPixelRatio: 1.5, shadowMapSize: 1024, post: false, msaa: 0, angularStep: 1.25, treeDensity: 0.45 },
 };
 
 export function resolveQuality(name: QualityName, devicePixelRatio = window.devicePixelRatio || 1): Quality {

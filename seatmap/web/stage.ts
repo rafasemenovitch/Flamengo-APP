@@ -498,6 +498,28 @@ export class Stage {
     return { position, target };
   }
 
+  /**
+   * O aparelho não está dando conta: um passo abaixo na qualidade (resolução −0,25 até 1×; depois
+   * sem a oclusão de tela). Devolve false se já está no mínimo.
+   */
+  degrade() {
+    const q = this.quality;
+    if (q.pixelRatio > 1.01) {
+      q.pixelRatio = Math.max(1, q.pixelRatio - 0.25);
+      this.renderer.setPixelRatio(q.pixelRatio);
+      this.resize();
+      this.setupPost();
+      return true;
+    }
+    if (q.post) {
+      q.post = false;
+      this.setupPost();
+      this.requestRender();
+      return true;
+    }
+    return false;
+  }
+
   resize() {
     const c = this.o.canvas;
     const w = c.clientWidth || window.innerWidth,

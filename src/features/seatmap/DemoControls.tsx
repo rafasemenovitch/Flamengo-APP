@@ -54,6 +54,7 @@ function Row<K extends keyof SeatMapDemoState>({ title, field, options }: { titl
 }
 
 export function SeatMapDemoControls() {
+  const { perf } = useSeatMapDemo();
   return (
     <View style={{ marginTop: 12, gap: 10 }}>
       <Text variant="titleL">Mapa de compra</Text>
@@ -61,6 +62,11 @@ export function SeatMapDemoControls() {
       <Row title="Ocupação" field="scenario" options={[['normal', 'Normal'], ['lotado', 'Lotado'], ['metade', 'Metade'], ['vazio', 'Vazio']]} />
       <Row title="Setor esgotado" field="soldOutSector" options={[[null, 'Nenhum'], ['oeste-inferior', 'Oeste Inf.'], ['norte-inferior', 'Norte']]} />
       <Row title="Qualidade" field="quality" options={[['auto', 'Automática'], ['alto', 'Alta'], ['baixo', 'Baixa']]} />
+      {perf ? (
+        <Text variant="bodyS" tone="secondary">
+          Último movimento: {perf.fps} quadros por segundo · {perf.drawCalls} desenhos · {Math.round(perf.triangles / 1000)} mil triângulos
+        </Text>
+      ) : null}
       <Row
         title="Plano de sócio"
         field="planId"

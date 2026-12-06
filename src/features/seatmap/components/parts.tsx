@@ -82,7 +82,7 @@ export function Sheet({ children, onLayoutHeight, onDismiss }: { children: React
  */
 export function SceneLabels({ items }: { items: { key: string; text: string; x: number; y: number; kind: 'sector' | 'block' }[] }) {
   return (
-    <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }}>
+    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }}>
       {items.map((it) => (
         <Text
           key={it.key}
