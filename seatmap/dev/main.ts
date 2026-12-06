@@ -232,6 +232,7 @@ async function main() {
   };
 
   const emitWithUI = (m: FromScene) => {
+    if (m.type === 'labels') (window as unknown as { lastLabels: unknown }).lastLabels = m.items;
     emit(m);
     if (m.type === 'levelChanged') {
       current = null;

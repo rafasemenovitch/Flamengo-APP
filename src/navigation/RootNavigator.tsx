@@ -88,7 +88,8 @@ export function RootNavigator() {
         <Stack.Screen name="NewsDetail" component={NewsDetailScreen} />
         <Stack.Screen name="VideoDetail" component={VideoDetailScreen} />
         <Stack.Screen name="Notifications" component={NotificationsScreen} />
-        <Stack.Screen name="TicketPurchase" component={TicketPurchaseScreen} />
+        {/* o mapa usa o arrasto da tela inteira: sair só pela seta do topo */}
+        <Stack.Screen name="TicketPurchase" component={TicketPurchaseScreen} options={{ gestureEnabled: false, fullScreenGestureEnabled: false }} />
         <Stack.Screen name="TicketWallet" component={TicketWalletScreen} />
         <Stack.Screen name="TicketDetail" component={TicketDetailScreen} />
         <Stack.Screen

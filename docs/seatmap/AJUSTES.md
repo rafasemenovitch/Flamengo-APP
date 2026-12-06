@@ -42,3 +42,13 @@ Falta a pinça andar entre as etapas, como no vídeo:
 - afastar além do limite volta uma etapa (bloco → setor → estádio), com o breadcrumb e a folha acompanhando;
 - cadeira só é tocável na etapa final (bloco). Antes disso, tocar perto de cadeiras aproxima até aquela região, nunca escolhe lugar;
 - a passagem de uma etapa para outra é contínua (sem salto de câmera), nos dois sentidos.
+
+# Segunda rodada (06/12/2026, depois de ver no celular)
+
+1. **Sair só pela seta.** Arrastar da esquerda para a direita não pode fechar a compra; só a seta do topo sai.
+2. **Zoom contínuo.** Além de ir tocando (setor → bloco → cadeira), a pinça leva do estádio até a cadeira num gesto só, sem saltos.
+3. **Folhas menores.** A folha do setor (nome, preço, foto da vista) ocupa espaço demais: a cena quase não aparece.
+4. **Arrastar a folha para baixo fecha** (e volta um nível).
+5. **Volta ao estádio sempre igual:** visto de cima, centralizado, mesmo zoom.
+6. **Áreas marcadas:** setores (e, dentro do setor, blocos como 104, 105) com preenchimento vermelho claro, contorno preto e nome. Do alto tem que dar para saber onde é Norte, Sul, Leste, Oeste e visitante.
+7. **Gestos:** um dedo move a vista (arrasta o mapa); dois dedos mudam a inclinação (de cima para perspectiva) e aproximam. Hoje um dedo gira a câmera.

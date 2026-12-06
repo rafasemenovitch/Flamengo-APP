@@ -92,4 +92,9 @@ export type FromScene =
   | { type: 'seatViewOpened'; kind: 'seat' | 'box'; id: string }
   | { type: 'seatViewClosed' }
   | { type: 'perf'; fps: number; drawCalls: number; triangles: number }
+  /**
+   * Nomes na tela (px), com a câmera parada: setores no estádio, blocos dentro do setor. Lista
+   * vazia quando a câmera começa a mexer (o app esconde). O texto é do app.
+   */
+  | { type: 'labels'; items: { kind: 'sector' | 'block'; id: string; x: number; y: number }[] }
   | { type: 'error'; message: string };

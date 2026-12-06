@@ -1,15 +1,18 @@
 /**
  * Navegação do mapa de compra: níveis (estádio → setor → bloco), câmera cinematográfica e gestos.
  *
- * - Um dedo gira, pinça aproxima, dois dedos arrastam; cada nível tem limites (nunca por baixo do
- *   gramado, nunca de cabeça para baixo, nunca para fora do estádio).
+ * - Um dedo arrasta o mapa (move a vista pelo chão); dois dedos aproximam (pinça) e mudam a
+ *   inclinação e o giro (arrastar os dois para cima ou para baixo sai da vista de cima para a
+ *   perspectiva). Limites iguais em todos os níveis: nunca por baixo do gramado nem para fora do
+ *   estádio.
+ * - Zoom contínuo: o nível acompanha a câmera. Aproximando, o setor (e depois o bloco) que está no
+ *   meio da tela vira o atual, sem voo nem salto; afastando, volta. Tocar num setor ou bloco é o
+ *   outro caminho (voo).
  * - Voo entre níveis: 1,0 a 1,6 s, trajetória em arco (sobe um pouco e desce, como um drone),
  *   aceleração e frenagem suaves (easeInOutCubic). Com "reduzir movimento", troca por esmaecimento.
  * - Toque × arraste: só é toque se o dedo andou menos de 8 px e durou menos de 300 ms. Girar a
  *   câmera nunca seleciona nada.
  * - Toque longo (450 ms parado): etiqueta sem navegar. Toque duplo fora de alvo: aproxima um passo.
- * - A pinça também anda entre os níveis: aproximar além do limite entra no setor (ou no bloco) que
- *   está entre os dedos; afastar além do limite volta um nível. A passagem é um voo curto, sem salto.
  *
  * Só a cena: a interface (breadcrumb, folhas, etiquetas) é de quem hospeda, pelas mensagens.
  */
@@ -32,16 +35,19 @@ const SEAT_RADIUS = 22;
 /** Largura de uma cadeira (m), para saber o tamanho dela na tela. */
 const SEAT_WIDTH = 0.5;
 /**
- * Pinça entre níveis, em frações da distância de chegada de cada nível: abaixo de IN entra no
- * nível de baixo; acima de OUT volta um nível. Os limites dos controles ficam um pouco além,
- * para o gesto "empurrar" até a troca.
+ * Zoom contínuo: em que distância da câmera (m) cada nível começa e termina, com folga entre entrar
+ * e sair (sem piscar na fronteira). O setor chega a 85–170 m e o bloco a 26–48 m.
  */
-const ZOOM = {
-  estadio: { in: 0.8, min: 0.72, max: 1.25 },
-  setor: { in: 0.66, out: 1.3, min: 0.55, max: 1.4 },
-  /** No bloco a pinça chega até as cadeiras (distância mínima em metros). */
-  bloco: { out: 1.75, minMeters: 3.2, max: 1.85 },
+const LEVEL_AT = {
+  setorIn: 380,
+  setorOut: 460,
+  blocoIn: 66,
+  blocoOut: 80,
 };
+/** Mais perto que isso não vai (a cadeira ocupa boa parte da tela). */
+const MIN_DISTANCE = 3.2;
+/** Vista do estádio: quase de cima (graus acima do horizonte). */
+const HOME_ELEVATION = 88;
 /** Uma ocupada só "responde" ao toque se o dedo caiu praticamente em cima dela. */
 const OCCUPIED_RADIUS = 10;
 
@@ -87,13 +93,12 @@ export class SeatMapController {
   private longTimer = 0;
   private longFired = false;
   private lastTap?: { x: number; y: number; t: number };
-  /** Pinça ou roda em curso: onde (tela) e até quando conta como gesto de zoom. */
-  private zoomAt = { x: 0, y: 0 };
-  private zoomUntil = 0;
-  /** Depois de uma troca de nível pela pinça, só um gesto novo troca de novo. */
-  private zoomLock = false;
-  /** Distância de chegada do nível atual (base dos limites da pinça). */
-  private levelDist = 1;
+  /** Gesto do usuário em curso (ou a câmera ainda deslizando depois dele): o nível acompanha. */
+  private userUntil = 0;
+  private lastTrack = 0;
+  /** Faixas cobertas pela interface (topo e folha) na vista do estádio, que não muda depois. */
+  private homeInsets?: { top: number; bottom: number };
+  private homeDist = 1000;
 
   constructor(
     private stage: Stage,
@@ -107,21 +112,16 @@ export class SeatMapController {
     c.smoothTime = 0.18;
     c.draggingSmoothTime = 0.08;
     c.dollyToCursor = true;
-    // pinça mais responsiva: um gesto de dedos leva de um nível ao outro
     c.dollySpeed = 1.6;
-    c.touches.one = CameraControls.ACTION.TOUCH_ROTATE;
-    c.touches.two = CameraControls.ACTION.TOUCH_DOLLY_TRUCK;
-    c.touches.three = CameraControls.ACTION.NONE;
-    c.mouseButtons.left = CameraControls.ACTION.ROTATE;
-    c.mouseButtons.right = CameraControls.ACTION.TRUCK;
-    c.mouseButtons.wheel = CameraControls.ACTION.DOLLY;
     this.controls = c;
+    this.setBrowseGestures();
 
     canvas.addEventListener('pointerdown', this.onDown);
     canvas.addEventListener('pointermove', this.onMove);
     canvas.addEventListener('pointerup', this.onUp);
     canvas.addEventListener('pointercancel', this.onCancel);
     canvas.addEventListener('wheel', this.onWheel, { passive: true });
+    c.addEventListener('control', this.onControl);
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     // sem o "clique" sintético que o navegador gera no fim do toque: ele cairia na interface que
     // acabou de aparecer embaixo do dedo (o card da cadeira, por exemplo)
@@ -166,9 +166,20 @@ export class SeatMapController {
     this.stage.parts?.structure.highlightBox(boxId);
     this.stage.requestRender();
   }
+  /**
+   * Faixas da tela cobertas pela interface (frações). A vista do estádio usa as da primeira vez
+   * (topo e trilho de setores): voltar ao estádio cai sempre no mesmo lugar.
+   */
   setInsets(top: number, bottom: number) {
     this.insets = { top, bottom };
-    if (this.state.level === 'estadio' && !this.flight) this.goTo(this.state, false);
+    if (!this.homeInsets && this.state.level === 'estadio' && !this.flight) {
+      this.homeInsets = { top, bottom };
+      this.goTo(this.state, false);
+    }
+  }
+  /** A tela mudou de tamanho: a vista do estádio é recalculada. */
+  resetHome() {
+    this.homeInsets = this.state.level === 'estadio' ? { ...this.insets } : undefined;
   }
   setReducedMotion(on: boolean) {
     this.o.reducedMotion = on;
@@ -180,7 +191,10 @@ export class SeatMapController {
     const cam = st.camera;
     const hHalf = Math.atan(Math.tan((cam.fov / 2) * RAD) * cam.aspect);
     if (t.level === 'estadio') {
-      return st.frame({ elevation: 62, phi: 180, margin: 0.02, topInset: this.insets.top, bottomInset: this.insets.bottom }, false);
+      const ins = this.homeInsets ?? this.insets;
+      const pose = st.frame({ elevation: HOME_ELEVATION, phi: 180, margin: 0.02, topInset: ins.top, bottomInset: ins.bottom }, false);
+      if (pose) this.homeDist = pose.position.distanceTo(pose.target);
+      return pose;
     }
     if (t.level === 'setor' && t.sectorId) {
       const a = st.sectorAnchor(t.sectorId);
@@ -200,14 +214,14 @@ export class SeatMapController {
       // chega perto e alto, o setor preenche a tela (os blocos ficam grandes para o dedo) e o giro
       // mostra as pontas
       const dist = THREE.MathUtils.clamp((width / 2 / Math.tan(hHalf)) * 0.42, 85, 170);
-      return this.facing(a, dist, 52, -3);
+      return this.aboveSheet(this.facing(a, dist, 52, -3));
     }
     if (t.level === 'bloco' && t.blockId) {
       const b = st.blockAnchor(t.blockId);
       if (!b) return null;
       // perto: as cadeiras do bloco já aparecem uma a uma; a pinça chega até a cadeira
       const dist = THREE.MathUtils.clamp((b.width / 2 / Math.tan(hHalf)) * 0.45, 26, 48);
-      return this.facing(b.point, dist, 30, 2);
+      return this.aboveSheet(this.facing(b.point, dist, 30, 2));
     }
     return null;
   }
@@ -225,52 +239,81 @@ export class SeatMapController {
     return { position: target.clone().addScaledVector(dir, dist), target };
   }
 
-  /** Limites de cada nível (distância, inclinação, giro e área do alvo). */
-  private applyLimits(level: Level, pose: Pose) {
-    const c = this.controls;
+  /**
+   * Desloca a pose na vertical da tela para o alvo aparecer no meio da parte visível (entre o topo
+   * e a folha), não atrás da folha.
+   */
+  private aboveSheet(pose: Pose): Pose {
+    const cam = this.stage.camera;
     const dist = pose.position.distanceTo(pose.target);
-    this.levelDist = dist;
-    const box = new THREE.Box3();
-    if (level === 'estadio') {
-      c.minDistance = dist * ZOOM.estadio.min;
-      c.maxDistance = dist * ZOOM.estadio.max;
-      c.minPolarAngle = 6 * RAD;
-      c.maxPolarAngle = 55 * RAD;
-      c.minAzimuthAngle = -Infinity;
-      c.maxAzimuthAngle = Infinity;
-      box.setFromCenterAndSize(pose.target, new THREE.Vector3(140, 40, 160));
-    } else {
-      c.minDistance = level === 'bloco' ? ZOOM.bloco.minMeters : dist * ZOOM.setor.min;
-      c.maxDistance = dist * (level === 'bloco' ? ZOOM.bloco.max : ZOOM.setor.max);
-      c.minPolarAngle = (level === 'bloco' ? 40 : 30) * RAD;
-      c.maxPolarAngle = 84 * RAD;
-      // gira até ~55° para cada lado da vista de frente: o setor nunca some de vista
-      const az = c.azimuthAngle;
-      c.minAzimuthAngle = az - 0.95;
-      c.maxAzimuthAngle = az + 0.95;
-      box.setFromCenterAndSize(pose.target, level === 'bloco' ? new THREE.Vector3(60, 30, 60) : new THREE.Vector3(150, 50, 150));
-    }
-    box.min.y = Math.max(box.min.y, 0);
-    c.setBoundary(box);
+    const fwd = pose.target.clone().sub(pose.position).normalize();
+    const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize();
+    const up = new THREE.Vector3().crossVectors(right, fwd).normalize();
+    const shift = -(this.insets.bottom - this.insets.top) * Math.tan((cam.fov / 2) * RAD) * dist;
+    pose.position.addScaledVector(up, shift);
+    pose.target.addScaledVector(up, shift);
+    return pose;
   }
 
-  goTo(target: NavTarget, animate = true, gentle = false) {
-    const pose = this.poseFor(target);
-    if (!pose) return;
+  /**
+   * Limites iguais em todos os níveis (é o que deixa o zoom contínuo): do estádio inteiro até a
+   * cadeira, da vista de cima até a perspectiva baixa, alvo sempre sobre o estádio.
+   */
+  private applyLimits(_level?: Level, _pose?: Pose) {
+    const c = this.controls;
+    const R = this.stage.parts?.shell.envelope.maxRadius ?? 200;
+    c.minDistance = MIN_DISTANCE;
+    c.maxDistance = this.homeDist * 1.15;
+    // um pouco acima de 0 (vista de cima): a direção de "ir para a frente" do arrasto fica definida
+    c.minPolarAngle = 0.5 * RAD;
+    c.maxPolarAngle = 80 * RAD;
+    c.minAzimuthAngle = -Infinity;
+    c.maxAzimuthAngle = Infinity;
+    c.setBoundary(new THREE.Box3(new THREE.Vector3(-R - 30, 0, -R - 30), new THREE.Vector3(R + 30, 70, R + 30)));
+  }
+
+  /** Gestos da navegação: um dedo arrasta o mapa; dois dedos aproximam, inclinam e giram. */
+  private setBrowseGestures() {
+    const c = this.controls;
+    c.azimuthRotateSpeed = 1;
+    c.polarRotateSpeed = 1;
+    c.touches.one = CameraControls.ACTION.TOUCH_SCREEN_PAN;
+    c.touches.two = CameraControls.ACTION.TOUCH_DOLLY_ROTATE;
+    c.touches.three = CameraControls.ACTION.NONE;
+    c.mouseButtons.left = CameraControls.ACTION.SCREEN_PAN;
+    c.mouseButtons.right = CameraControls.ACTION.ROTATE;
+    c.mouseButtons.wheel = CameraControls.ACTION.DOLLY;
+  }
+
+  /** Troca o nível atual (destaques, áreas, cadeiras) sem mexer na câmera; avisa o app. */
+  private applyState(target: NavTarget) {
     const prev = this.state;
     this.state = target;
     const st = this.stage;
     st.setHighlight(null);
     st.setFocus(target.level === 'estadio' ? null : (target.sectorId ?? null));
     st.setHighlightBlock(target.level === 'bloco' ? (target.blockId ?? null) : null);
-    if (this.view) this.leaveSeatView();
+    st.setAreas(target.level === 'estadio' ? 'setores' : target.level === 'setor' ? 'blocos' : 'nenhuma');
     if (target.level !== 'bloco') this.hideSeats();
     if (target.level === 'estadio' || target.sectorId !== prev.sectorId) this.selectBox(null);
+    if (prev.level !== target.level || prev.sectorId !== target.sectorId || prev.blockId !== target.blockId) {
+      this.o.emit({ type: 'levelChanged', target });
+      this.labelsDirty = true;
+    }
+  }
+
+  goTo(target: NavTarget, animate = true, gentle = false) {
+    const pose = this.poseFor(target);
+    if (!pose) return;
+    if (this.view) this.leaveSeatView();
+    this.userUntil = 0;
+    this.applyState(target);
     void this.controls.setFocalOffset(0, 0, 0, false);
+    const st = this.stage;
     const finish = () => {
       // devolve a câmera aos controles, já na pose final
       void this.controls.setLookAt(pose.position.x, pose.position.y, pose.position.z, pose.target.x, pose.target.y, pose.target.z, false);
-      this.applyLimits(target.level, pose);
+      this.applyLimits();
       this.controls.enabled = true;
       // chegou ao bloco: as cadeiras de verdade entram fileira a fileira
       if (target.level === 'bloco' && target.blockId) this.showSeats(target.blockId);
@@ -285,8 +328,43 @@ export class SeatMapController {
     } else {
       this.flyTo(pose, finish, gentle);
     }
-    if (prev.level !== target.level || prev.sectorId !== target.sectorId || prev.blockId !== target.blockId)
-      this.o.emit({ type: 'levelChanged', target });
+  }
+
+  /**
+   * Zoom contínuo: o nível acompanha a câmera enquanto o usuário mexe. Vale o que está no meio da
+   * tela (o alvo da câmera): setor à venda, depois bloco de lugar marcado.
+   */
+  private track() {
+    if (this.view || this.flight || !this.stage.spec) return;
+    const d = this.controls.distance;
+    const s = this.state;
+    const spec = this.stage.spec;
+    // o meio da parte visível da tela (entre o topo e a folha), não o meio do canvas
+    const center = this.stage.pick(0, this.insets.bottom - this.insets.top);
+    const sellable = (id: string) => this.saleState(id) === 0 && !!spec.sectors.find((z) => z.id === id)?.purchasable;
+    if (s.level === 'estadio') {
+      if (d < LEVEL_AT.setorIn && center && sellable(center.sectorId)) this.applyState({ level: 'setor', sectorId: center.sectorId });
+      return;
+    }
+    if (s.level === 'setor') {
+      if (d > LEVEL_AT.setorOut) return this.applyState({ level: 'estadio' });
+      if (!center) return;
+      const sec = spec.sectors.find((z) => z.id === center.sectorId);
+      if (d < LEVEL_AT.blocoIn && center.kind === 'block' && center.blockId && sec?.seatingRule === 'assentoMarcado' && sellable(center.sectorId)) {
+        this.applyState({ level: 'bloco', sectorId: center.sectorId, blockId: center.blockId });
+        this.showSeats(center.blockId);
+      } else if (center.sectorId !== s.sectorId && sellable(center.sectorId)) this.applyState({ level: 'setor', sectorId: center.sectorId });
+      return;
+    }
+    // bloco
+    if (d > LEVEL_AT.blocoOut) return this.applyState({ level: 'setor', sectorId: s.sectorId });
+    if (center?.kind === 'block' && center.blockId && center.blockId !== s.blockId && sellable(center.sectorId)) {
+      const sec = spec.sectors.find((z) => z.id === center.sectorId);
+      if (sec?.seatingRule === 'assentoMarcado') {
+        this.applyState({ level: 'bloco', sectorId: center.sectorId, blockId: center.blockId });
+        this.showSeats(center.blockId);
+      }
+    }
   }
 
   /**
@@ -378,7 +456,9 @@ export class SeatMapController {
       // arrastar "pega" a vista (sentido natural de olhar em volta)
       c.azimuthRotateSpeed = -0.35;
       c.polarRotateSpeed = -0.35;
+      c.touches.one = CameraControls.ACTION.TOUCH_ROTATE;
       c.touches.two = CameraControls.ACTION.NONE;
+      c.mouseButtons.left = CameraControls.ACTION.ROTATE;
       c.mouseButtons.wheel = CameraControls.ACTION.NONE;
       c.mouseButtons.right = CameraControls.ACTION.NONE;
       c.enabled = true;
@@ -392,12 +472,7 @@ export class SeatMapController {
 
   /** Sai da vista do lugar sem voar (usado quando outra navegação começa). */
   private leaveSeatView() {
-    const c = this.controls;
-    c.azimuthRotateSpeed = 1;
-    c.polarRotateSpeed = 1;
-    c.touches.two = CameraControls.ACTION.TOUCH_DOLLY_TRUCK;
-    c.mouseButtons.wheel = CameraControls.ACTION.DOLLY;
-    c.mouseButtons.right = CameraControls.ACTION.TRUCK;
+    this.setBrowseGestures();
     this.stage.setSkyVisible(false);
     this.stage.setNear(2);
     this.stage.camera.layers.enable(2);
@@ -412,8 +487,8 @@ export class SeatMapController {
     const level = this.state.level;
     const done = () => {
       void this.controls.setLookAt(v.back.position.x, v.back.position.y, v.back.position.z, v.back.target.x, v.back.target.y, v.back.target.z, false);
-      const pose = this.poseFor(this.state) ?? v.back;
-      this.applyLimits(level, pose);
+      void level;
+      this.applyLimits();
       this.controls.enabled = true;
       this.settle();
     };
@@ -504,10 +579,20 @@ export class SeatMapController {
       changed = true;
     } else {
       changed = this.controls.update(dt);
-      if (changed && now < this.zoomUntil) this.zoomAcross();
+      // perto das cadeiras o plano de corte da câmera encolhe junto (senão o degrau some)
+      if (changed && !this.view) {
+        const near = Math.min(2, Math.max(0.12, this.controls.distance * 0.06));
+        if (Math.abs(near - this.stage.camera.near) > 0.02) this.stage.setNear(near);
+      }
+      // zoom contínuo: o nível acompanha a câmera (no máximo a cada 120 ms)
+      if (changed && now < this.userUntil && now - this.lastTrack > 120) {
+        this.lastTrack = now;
+        this.track();
+      }
     }
     if (this.stage.parts?.seats.update(now)) changed = true;
     if (changed) {
+      if (!this.moving) this.o.emit({ type: 'labels', items: [] });
       this.moving = true;
       this.stage.renderNow(true);
       this.settle();
@@ -522,6 +607,7 @@ export class SeatMapController {
       if (this.flight) return;
       this.moving = false;
       this.stage.renderNow(false);
+      this.emitLabels();
     }, 140);
   }
 
@@ -544,32 +630,17 @@ export class SeatMapController {
   private onMove = (e: PointerEvent) => {
     const p = this.pointers.get(e.pointerId);
     if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > TAP_MOVE) this.cancelLong();
-    if (this.pointers.size >= 2) {
-      // pinça: o ponto entre os dedos é para onde se aproxima (e qual setor ou bloco entra)
-      const now = new Map(this.pointers);
-      now.set(e.pointerId, { x: e.clientX, y: e.clientY, t: 0 });
-      const pts = [...now.values()].slice(0, 2);
-      this.zoomAt = { x: (pts[0]!.x + pts[1]!.x) / 2, y: (pts[0]!.y + pts[1]!.y) / 2 };
-      this.zoomUntil = performance.now() + 250;
-    }
   };
-  private onWheel = (e: WheelEvent) => {
-    this.zoomAt = { x: e.clientX, y: e.clientY };
-    // a roda não tem "soltar os dedos": um gesto novo é uma pausa de 350 ms
-    window.clearTimeout(this.wheelTimer);
-    this.wheelTimer = window.setTimeout(() => (this.zoomLock = false), 350);
-    this.zoomUntil = performance.now() + 250;
+  private onWheel = () => {
+    this.userUntil = performance.now() + 700;
   };
-  private wheelTimer = 0;
   private onCancel = (e: PointerEvent) => {
     this.pointers.delete(e.pointerId);
-    if (!this.pointers.size) this.zoomLock = false;
     this.cancelLong();
   };
   private onUp = (e: PointerEvent) => {
     const p = this.pointers.get(e.pointerId);
     this.pointers.delete(e.pointerId);
-    if (!this.pointers.size) this.zoomLock = false;
     this.cancelLong();
     if (this.longFired) {
       this.longFired = false;
@@ -598,41 +669,30 @@ export class SeatMapController {
     return this.states[sectorId] ?? 0;
   }
 
+  /** Os controles mexeram por gesto do usuário: o nível passa a acompanhar a câmera. */
+  private onControl = () => {
+    this.userUntil = performance.now() + 700;
+  };
+
+  private labelsDirty = true;
   /**
-   * Pinça (ou roda) passou do limite do nível: troca de nível sem parar o movimento. Aproximar entra
-   * no setor ou bloco que está entre os dedos; afastar volta um nível.
+   * Onde ficam os nomes na tela (o app desenha com as fontes dele): no estádio, cada setor; num
+   * setor, os blocos dele. Só com a câmera parada (mexendo, somem).
    */
-  private zoomAcross() {
-    if (this.zoomLock || this.view || this.flight) return;
+  private emitLabels() {
+    const spec = this.stage.spec;
+    if (!spec || this.view) return this.o.emit({ type: 'labels', items: [] });
     const s = this.state;
-    const ratio = this.controls.distance / this.levelDist;
-    const go = (t: NavTarget) => {
-      this.zoomLock = true;
-      this.zoomUntil = 0;
-      this.goTo(t, true, true);
+    const items: { kind: 'sector' | 'block'; id: string; x: number; y: number }[] = [];
+    const add = (kind: 'sector' | 'block', id: string, p: THREE.Vector3 | null | undefined) => {
+      if (!p) return;
+      const q = this.stage.project(p);
+      if (q.visible) items.push({ kind, id, x: q.x, y: q.y });
     };
-    if (s.level === 'estadio' && ratio < ZOOM.estadio.in) {
-      const hit = this.pickAt(this.zoomAt.x, this.zoomAt.y);
-      const sector = hit && this.stage.spec!.sectors.find((z) => z.id === hit.sectorId);
-      if (hit && sector?.purchasable && this.saleState(hit.sectorId) === 0) {
-        this.o.emit({ type: 'sectorTapped', sectorId: hit.sectorId, available: true });
-        go({ level: 'setor', sectorId: hit.sectorId });
-      }
-      return;
-    }
-    if (s.level === 'setor') {
-      if (ratio > ZOOM.setor.out) return go({ level: 'estadio' });
-      if (ratio < ZOOM.setor.in) {
-        const hit = this.pickAt(this.zoomAt.x, this.zoomAt.y);
-        const sector = this.stage.spec!.sectors.find((z) => z.id === s.sectorId);
-        if (hit?.kind === 'block' && hit.blockId && hit.sectorId === s.sectorId && sector?.seatingRule === 'assentoMarcado') {
-          this.o.emit({ type: 'blockTapped', blockId: hit.blockId, sectorId: hit.sectorId });
-          go({ level: 'bloco', sectorId: hit.sectorId, blockId: hit.blockId });
-        }
-      }
-      return;
-    }
-    if (s.level === 'bloco' && ratio > ZOOM.bloco.out) go({ level: 'setor', sectorId: s.sectorId });
+    if (s.level === 'estadio') for (const sec of spec.sectors) add('sector', sec.id, this.stage.sectorAnchor(sec.id));
+    else if (s.level === 'setor') for (const b of spec.blocks.filter((x) => x.sectorId === s.sectorId)) add('block', b.id, this.stage.blockAnchor(b.id)?.point);
+    this.labelsDirty = false;
+    this.o.emit({ type: 'labels', items });
   }
 
   private onTap(x: number, y: number) {
@@ -759,7 +819,7 @@ export class SeatMapController {
     this.canvas.removeEventListener('pointerup', this.onUp);
     this.canvas.removeEventListener('pointercancel', this.onCancel);
     this.canvas.removeEventListener('wheel', this.onWheel);
-    window.clearTimeout(this.wheelTimer);
+    this.controls.removeEventListener('control', this.onControl);
     this.controls.dispose();
   }
 }

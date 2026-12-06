@@ -164,8 +164,12 @@ export class Stage {
     return m;
   }
 
+  /** Vista do lugar aberta (céu, sem áreas marcadas). */
+  private viewOpen = false;
   /** Céu da vista do lugar. */
   setSkyVisible(on: boolean) {
+    this.viewOpen = on;
+    this.applyAreas(on ? 0 : this.areas);
     if (!this.skyDome) return;
     this.skyDome.visible = on;
     this.requestRender();
@@ -198,6 +202,8 @@ export class Stage {
     cam.lookAt(target);
     const skyWas = this.skyDome?.visible ?? false;
     if (this.skyDome) this.skyDome.visible = true;
+    // a foto é a vista de verdade: sem as áreas marcadas
+    this.applyAreas(0);
     r.setPixelRatio(1);
     r.setSize(width, height, false);
     r.render(this.scene, cam);
@@ -209,6 +215,7 @@ export class Stage {
       this.composer.setSize(size.x, size.y);
     }
     if (this.skyDome) this.skyDome.visible = skyWas;
+    this.applyAreas(this.viewOpen ? 0 : this.areas);
     this.renderNow();
     return url;
   }
@@ -276,6 +283,19 @@ export class Stage {
   setHighlightBlock(blockId: string | null) {
     const idx = this.blockIndex(blockId);
     for (const u of this.bowlUniforms()) u.uHighlightBlock!.value = idx;
+    this.requestRender();
+  }
+  /**
+   * Áreas marcadas (vermelho claro com contorno preto): no estádio, os setores à venda; num setor,
+   * os blocos dele. 'nenhuma' no bloco (as cadeiras falam por si).
+   */
+  setAreas(mode: 'setores' | 'blocos' | 'nenhuma') {
+    this.areas = mode === 'setores' ? 1 : mode === 'blocos' ? 2 : 0;
+    this.applyAreas(this.areas);
+  }
+  private areas = 1;
+  private applyAreas(v: number) {
+    for (const u of this.bowlUniforms()) u.uAreas!.value = v;
     this.requestRender();
   }
   /** Foco num setor: os outros recuam. */

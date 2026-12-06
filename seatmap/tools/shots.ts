@@ -124,6 +124,17 @@ const PHASES: Record<string, Shot[]> = {
       steps: [{ wait: 800 }, { tap: 'setor:leste-superior' }, 'idle', { wait: 700 }, { crumb: 'estadio' }, 'idle', { wait: 500 }, { tap: 'setor:maracana-mais' }, 'idle', { wait: 600 }, { tap: 'bloco:104' }, 'idle', { wait: 900 }],
     },
   ],
+  // Segunda rodada de ajustes (docs/seatmap/AJUSTES.md)
+  ajustes2: [
+    { name: '01-estadio-de-cima', url: S('') },
+    { name: '02-setor-blocos', url: S(''), steps: [{ tap: 'setor:oeste-inferior' }, 'idle', { wait: 300 }] },
+    { name: '03-zoom-continuo-1', url: S(''), steps: [{ drag: [-150, 0] }, 'idle', { pinch: { x: 195, y: 400, scale: 2.6 } }, 'idle', { wait: 300 }] },
+    { name: '04-zoom-continuo-2', url: S(''), steps: [{ drag: [-150, 0] }, 'idle', { pinch: { x: 195, y: 400, scale: 2.6 } }, 'idle', { pinch: { x: 195, y: 400, scale: 2.6 } }, 'idle', { wait: 300 }] },
+    { name: '05-zoom-continuo-3', url: S(''), steps: [{ drag: [-150, 0] }, 'idle', { pinch: { x: 195, y: 400, scale: 2.6 } }, 'idle', { pinch: { x: 195, y: 400, scale: 2.6 } }, 'idle', { pinch: { x: 195, y: 400, scale: 2.6 } }, 'idle', { wait: 900 }] },
+    { name: '05b-zoom-continuo-4', url: S(''), steps: [{ drag: [-150, 0] }, 'idle', { pinch: { x: 195, y: 400, scale: 2.6 } }, 'idle', { pinch: { x: 195, y: 400, scale: 2.6 } }, 'idle', { pinch: { x: 195, y: 400, scale: 2.6 } }, 'idle', { pinch: { x: 195, y: 400, scale: 2.6 } }, 'idle', { wait: 900 }] },
+    { name: '06-um-dedo-arrasta', url: S(''), steps: [{ drag: [0, -180] }, 'idle', { wait: 300 }] },
+    { name: '07-tema-claro', url: S('tema=claro') },
+  ],
   // Ajustes pedidos depois da fase 5 (docs/seatmap/AJUSTES.md)
   ajustes: [
     { name: '01-estadio', url: S('') },

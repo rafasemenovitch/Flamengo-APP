@@ -3,40 +3,112 @@
  * quantidade, legenda das cadeiras, trilho de setores, etiqueta flutuante e linha do Espaço Fla+.
  */
 import { Ionicons } from '@expo/vector-icons';
-import type { ReactNode } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Animated, PanResponder, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Text, useTheme } from '@/design-system';
+import { palette } from '@/design-system/tokens/colors';
 import { SEAT_ACCESSIBLE, SEAT_TAKEN } from '@/services/seatmap/colors';
 import { formatCurrency } from '@/utils/format';
 import { haptic } from '@/utils/haptics';
 
 /** Folha presa embaixo, sobre a cena. */
-export function Sheet({ children, onLayoutHeight }: { children: ReactNode; onLayoutHeight?: (h: number) => void }) {
+/**
+ * Folha de baixo, sobre a cena. Com `onDismiss`, arrastar para baixo fecha (e quem hospeda volta um
+ * nível); a alça no topo mostra que dá.
+ */
+export function Sheet({ children, onLayoutHeight, onDismiss }: { children: ReactNode; onLayoutHeight?: (h: number) => void; onDismiss?: () => void }) {
   const { colors, radius, layout } = useTheme();
+  const [y] = useState(() => new Animated.Value(0));
+  // quem fecha muda a cada render; o gesto lê sempre o atual (como em MapSheet)
+  const dismissRef = useRef(onDismiss);
+  useEffect(() => {
+    dismissRef.current = onDismiss;
+  }, [onDismiss]);
+  // Os handlers só leem o ref durante o gesto, nunca no render.
+  // eslint-disable-next-line react-hooks/refs
+  const [pan] = useState(() =>
+      PanResponder.create({
+        // só arrasto vertical para baixo: o trilho de setores e os botões continuam funcionando
+        onMoveShouldSetPanResponder: (_, g) => !!dismissRef.current && g.dy > 8 && Math.abs(g.dy) > Math.abs(g.dx) * 1.4,
+        onPanResponderMove: (_, g) => y.setValue(Math.max(0, g.dy)),
+        onPanResponderRelease: (_, g) => {
+          if (g.dy > 70 || g.vy > 0.9) {
+            haptic.select();
+            Animated.timing(y, { toValue: 400, duration: 160, useNativeDriver: true }).start(() => {
+              dismissRef.current?.();
+              y.setValue(0);
+            });
+          } else Animated.spring(y, { toValue: 0, useNativeDriver: true, bounciness: 0 }).start();
+        },
+        onPanResponderTerminate: () => Animated.spring(y, { toValue: 0, useNativeDriver: true, bounciness: 0 }).start(),
+      })
+  );
   return (
-    <SafeAreaView
-      edges={['bottom']}
-      onLayout={(e) => onLayoutHeight?.(e.nativeEvent.layout.height)}
-      style={{
-        position: 'absolute',
-        left: 0,
-        right: 0,
-        bottom: 0,
-        backgroundColor: colors.bgRaised,
-        borderTopLeftRadius: radius.l,
-        borderTopRightRadius: radius.l,
-        borderTopWidth: 1,
-        borderColor: colors.lineHairline,
-      }}
+    <Animated.View
+      {...pan.panHandlers}
+      style={{ position: 'absolute', left: 0, right: 0, bottom: 0, transform: [{ translateY: y }] }}
     >
-      <View style={{ paddingHorizontal: layout.gutter, paddingTop: 16, paddingBottom: 12, gap: 12 }}>{children}</View>
-    </SafeAreaView>
+      <SafeAreaView
+        edges={['bottom']}
+        onLayout={(e) => onLayoutHeight?.(e.nativeEvent.layout.height)}
+        style={{
+          backgroundColor: colors.bgRaised,
+          borderTopLeftRadius: radius.l,
+          borderTopRightRadius: radius.l,
+          borderTopWidth: 1,
+          borderColor: colors.lineHairline,
+        }}
+      >
+        {onDismiss ? (
+          <View
+            accessibilityRole="button"
+            accessibilityLabel="Fechar e voltar"
+            onAccessibilityTap={onDismiss}
+            style={{ alignSelf: 'center', width: 36, height: 4, borderRadius: 2, marginTop: 8, backgroundColor: colors.lineStrong, opacity: 0.35 }}
+          />
+        ) : null}
+        <View style={{ paddingHorizontal: layout.gutter, paddingTop: onDismiss ? 10 : 16, paddingBottom: 12, gap: 10 }}>{children}</View>
+      </SafeAreaView>
+    </Animated.View>
   );
 }
 
-export function QuantityStepper({ value, max = 4, onChange }: { value: number; max?: number; onChange: (n: number) => void }) {
+/**
+ * Nomes sobre a cena, nas posições que a cena manda (câmera parada): setores no estádio, blocos no
+ * setor. Tinta escura fixa (a cena é clara nos dois temas), com halo claro para ler sobre o
+ * vermelho e o cinza.
+ */
+export function SceneLabels({ items }: { items: { key: string; text: string; x: number; y: number; kind: 'sector' | 'block' }[] }) {
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }}>
+      {items.map((it) => (
+        <Text
+          key={it.key}
+          variant={it.kind === 'block' ? 'displayS' : 'labelM'}
+          numberOfLines={1}
+          style={{
+            position: 'absolute',
+            left: it.x - 80,
+            top: it.y - (it.kind === 'block' ? 14 : 9),
+            width: 160,
+            textAlign: 'center',
+            color: palette.ink950,
+            textShadowColor: 'rgba(255,255,255,0.85)',
+            textShadowRadius: 4,
+            textShadowOffset: { width: 0, height: 0 },
+          }}
+        >
+          {it.text}
+        </Text>
+      ))}
+    </View>
+  );
+}
+
+/** `bare`: só os botões e o número (para dividir a linha com um botão). */
+export function QuantityStepper({ value, max = 4, onChange, bare }: { value: number; max?: number; onChange: (n: number) => void; bare?: boolean }) {
   const { colors, radius } = useTheme();
   const btn = (delta: number, icon: 'remove' | 'add', label: string) => {
     const disabled = value + delta < 1 || value + delta > max;
@@ -66,10 +138,12 @@ export function QuantityStepper({ value, max = 4, onChange }: { value: number; m
   };
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center' }} accessibilityLabel={`${value} ${value === 1 ? 'ingresso' : 'ingressos'}`}>
-      <Text variant="titleS" style={{ flex: 1 }}>
-        Ingressos
-      </Text>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+      {bare ? null : (
+        <Text variant="titleS" style={{ flex: 1 }}>
+          Ingressos
+        </Text>
+      )}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: bare ? 10 : 16 }}>
         {btn(-1, 'remove', 'Menos um ingresso')}
         <Text variant="displayS" style={{ minWidth: 18, textAlign: 'center' }}>
           {value}

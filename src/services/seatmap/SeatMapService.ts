@@ -33,6 +33,8 @@ export interface MatchSeatMap {
   occupancy: OccupancyInfo;
   availability: Availability;
   sectorStates: Record<string, SaleState>;
+  /** Setores da torcida visitante nesta partida (o mapa marca "Visitante"). */
+  visitorSectors: string[];
   prices: Record<string, SectorPrice>;
   /** Preço do camarote inteiro por camarote. */
   boxPrices: Record<string, number>;

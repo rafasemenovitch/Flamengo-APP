@@ -69,6 +69,7 @@ export function createDemoSeatMapService(deps: { matches: MatchesService; ticket
       occupancy,
       availability,
       sectorStates,
+      visitorSectors: [...visitor],
       prices,
       boxPrices,
       espacoFlaPlus: demoMember.get() ? ESPACO_FLA_PLUS.member : ESPACO_FLA_PLUS.full,

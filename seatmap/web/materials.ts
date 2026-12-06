@@ -42,6 +42,10 @@ export function bowlMaterial(p: SeatPalette) {
     uHighlightColor: { value: new THREE.Color(p.highlight ?? '#C8102E') },
     uHighlightBlock: { value: -1 },
     uFocus: { value: -1 },
+    /** Áreas marcadas: 0 nenhuma, 1 setores à venda (estádio), 2 blocos do setor em foco. */
+    uAreas: { value: 1 },
+    uAreaFill: { value: new THREE.Color('#F2B3BB') },
+    uAreaLine: { value: new THREE.Color('#141416') },
     uState: { value: new Array(64).fill(0) },
     /** Blocos com cadeiras de verdade (instanciadas): o degrau fica sem as cadeiras pintadas. */
     uHide: { value: new Array(6).fill(-1) },
@@ -63,6 +67,8 @@ varying vec4 vSeat; varying vec3 vVom; varying float vAO; varying float vSeed; v
 varying vec4 vSeat; varying vec3 vVom; varying float vAO; varying float vSeed; varying vec3 vSector; varying vec4 vEdge;
 uniform vec3 uWhite; uniform vec3 uPremiumFloor; uniform float uHighlight; uniform vec3 uHighlightColor;
 uniform float uHighlightBlock; uniform float uFocus; uniform float uState[64]; uniform float uHide[6];
+uniform float uAreas; uniform vec3 uAreaFill; uniform vec3 uAreaLine;
+float gSectorLine = 0.0; float gBlockLine = 0.0; float gRingLine = 0.0;
 uniform vec3 uPal[4]; uniform vec4 uFront; uniform vec4 uBack; uniform vec3 uConcrete; uniform vec3 uConcreteDark;
 float seatHash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
 vec4 seatWeights() { vec4 w = mix(uFront, uBack, clamp(vSeat.w, 0.0, 1.0)); return w / max(1e-4, w.x + w.y + w.z + w.w); }
@@ -141,10 +147,18 @@ float gSeatMask = 0.0; float gLocalAO = 1.0;`
     float sectorLine = max(lS * step(1.5, vEdge.y), lE * step(1.5, vEdge.z));
     col = mix(col, uConcrete * 1.08, blockLine * 0.8);
     col = mix(col, uWhite, sectorLine);
+    // contornos das áreas marcadas, um pouco mais grossos (≥ 2 px)
+    float aw = max(0.5, dSu * 2.4);
+    float aS = 1.0 - smoothstep(aw * 0.6, aw, dStart);
+    float aE = 1.0 - smoothstep(aw * 0.6, aw, dEnd);
+    gBlockLine = max(aS * step(0.5, vEdge.y), aE * step(0.5, vEdge.z));
+    gSectorLine = max(aS * step(1.5, vEdge.y), aE * step(1.5, vEdge.z));
     // contorno de cada anel: frente da primeira fileira e fundo da última
     float rw = max(0.12, dRow * 1.4);
     float ringLine = max(1.0 - smoothstep(rw * 0.55, rw, rowc), 1.0 - smoothstep(rw * 0.55, rw, vEdge.w - rowc));
     col = mix(col, uWhite, ringLine);
+    float arw = max(0.16, dRow * 2.4);
+    gRingLine = max(1.0 - smoothstep(arw * 0.6, arw, rowc), 1.0 - smoothstep(arw * 0.6, arw, vEdge.w - rowc));
     gSeatMask *= 1.0 - max(sectorLine, ringLine);
   }
   // estado do setor: 1 = fora da venda (neutro), 2 = esgotado (apagado)
@@ -155,6 +169,25 @@ float gSeatMask = 0.0; float gLocalAO = 1.0;`
   else if (st > 0.5) col = mix(col, vec3(lum * 0.9 + 0.04), 0.7);
   // foco num setor: os outros recuam (mais escuros e menos saturados)
   if (uFocus >= 0.0 && vSector.x >= 0.0 && abs(vSector.x - uFocus) > 0.5) col = mix(col, vec3(lum), 0.55) * 0.62;
+  // áreas marcadas: vermelho claro por cima das cadeiras e contorno preto (setor ou bloco)
+  bool seatsHere = vSeat.z > 0.5 && vSeat.z < 1.5;
+  if (uAreas > 0.5 && vSector.x >= 0.0 && seatsHere) {
+    bool area = uAreas < 1.5 ? st < 0.5 : (uFocus >= 0.0 && abs(vSector.x - uFocus) < 0.5);
+    if (area) {
+      // vermelho claro de verdade (não roxo sobre o azul): só um traço da textura das cadeiras
+      float tex = clamp(lum / 0.45, 0.0, 1.3);
+      // de perto (cadeira grande na tela) o vermelho some e ficam as cadeiras e o contorno
+      float seatPx = max(fwidth(vSeat.x), fwidth(vSeat.y) * 2.5);
+      float fillK = smoothstep(0.006, 0.035, seatPx);
+      col = mix(col, uAreaFill * mix(0.84, 1.04, tex), fillK);
+      float line = uAreas < 1.5 ? max(gSectorLine, gRingLine) : max(max(gBlockLine, gSectorLine), gRingLine);
+      col = mix(col, uAreaLine, line);
+      gSeatMask *= 1.0 - line;
+    } else if (uAreas < 1.5) {
+      // fora da venda ou esgotado: contorno também, sem o vermelho
+      col = mix(col, uAreaLine, max(gSectorLine, gRingLine) * 0.85);
+    }
+  }
   // destaque do setor ou do bloco escolhido: cor de seleção do app sobre as cadeiras
   bool bare = false;
   for (int k = 0; k < 6; k++) if (uHide[k] >= 0.0 && abs(vSector.z - uHide[k]) < 0.5) bare = true;

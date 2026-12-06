@@ -22,7 +22,7 @@ import { haptic } from '@/utils/haptics';
 
 import type { FromScene, NavTarget } from '../../../seatmap/web/protocol';
 import { BoxCard, HoldSummary, PurchaseDone, SeatTicketCard, type SeatCardData } from './components/cards';
-import { ExtraToggle, QuantityStepper, SceneTag, SeatLegend, SectorRail, Sheet, type RailItem } from './components/parts';
+import { ExtraToggle, QuantityStepper, SceneLabels, SceneTag, SeatLegend, SectorRail, Sheet, type RailItem } from './components/parts';
 import { SeatList } from './components/SeatList';
 import { SeatMapView, type SeatMapHandle } from './SeatMapView';
 import { useSeatMapDemo } from './useSeatMapDemo';
@@ -69,6 +69,10 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
   const [notice, setNotice] = useState<string | null>(null);
   const [tag, setTag] = useState<{ x: number; y: number; title: string; detail?: string } | null>(null);
   const [listOpen, setListOpen] = useState(false);
+  /** Posições dos nomes que a cena manda (câmera parada). */
+  const [labelPts, setLabelPts] = useState<Extract<FromScene, { type: 'labels' }>['items']>([]);
+  /** Foto da vista do setor livre: só depois que a câmera para (no zoom contínuo o setor muda muito). */
+  const viewTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const captures = useRef(new Map<string, (url: string | null) => void>());
 
   const capture = useCallback((target: { seatId?: string; boxId?: string }) => {
@@ -147,11 +151,14 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
         setTag(null);
         setMode((cur) => (cur.kind === 'hold' || cur.kind === 'done' ? cur : { kind: 'browse' }));
         setSectorView(null);
+        clearTimeout(viewTimer.current);
         if (m.target.level === 'setor' && map && sector(m.target.sectorId)?.seatingRule === 'setorLivre') {
           const pick = bestSeats(map.spec, layout!, map.availability, m.target.sectorId!, 1);
-          if (pick) setTimeout(() => capture({ seatId: pick[0]!.id }).then(setSectorView), 1700);
+          if (pick) viewTimer.current = setTimeout(() => capture({ seatId: pick[0]!.id }).then(setSectorView), 1700);
         }
         return;
+      case 'labels':
+        return setLabelPts(m.items);
       case 'sectorTapped':
         haptic.select();
         if (!m.available) {
@@ -406,6 +413,43 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
 
   const level = nav.level;
   const sec = sector(nav.sectorId);
+
+  // nomes sobre a cena: no estádio, um por área (Norte, Leste Inferior, Visitante...), no centro
+  // dos setores dela; num setor, o número de cada bloco
+  const sceneLabels = (() => {
+    if (!map || mode.kind !== 'browse' || !ready) return [];
+    const visible = (y: number) => y > topBar + 14 && y < height - sheetH - 14;
+    if (level === 'setor')
+      // números dos blocos só onde o lugar é marcado (no setor livre o bloco não importa)
+      return labelPts
+        .filter(() => sec?.seatingRule === 'assentoMarcado')
+        .filter((p) => p.kind === 'block' && visible(p.y))
+        .map((p) => ({ key: p.id, kind: 'block' as const, x: p.x, y: p.y, text: map.spec.blocks.find((b) => b.id === p.id)?.label ?? '' }));
+    const visitor = new Set(map.visitorSectors);
+    const groups = new Map<string, { x: number; y: number; n: number }>();
+    for (const p of labelPts) {
+      if (p.kind !== 'sector') continue;
+      const s = sector(p.id);
+      if (!s) continue;
+      // camarotes ficam sem nome no estádio (são pequenos e se chega a eles pelo trilho)
+      const name = visitor.has(s.id) ? 'Visitante' : map.sectorStates[s.id] === 1 || s.kind === 'camarote' ? null : s.ticketName;
+      if (!name) continue;
+      const g = groups.get(name) ?? { x: 0, y: 0, n: 0 };
+      g.x += p.x;
+      g.y += p.y;
+      g.n += 1;
+      groups.set(name, g);
+    }
+    // áreas maiores primeiro; um nome que encostaria noutro já posto fica de fora
+    const placed: { key: string; kind: 'sector'; text: string; x: number; y: number }[] = [];
+    for (const [text, g] of [...groups].sort((a, b) => b[1].n - a[1].n)) {
+      const it = { key: text, kind: 'sector' as const, text, x: g.x / g.n, y: g.y / g.n };
+      if (!visible(it.y)) continue;
+      if (placed.some((q) => Math.abs(q.y - it.y) < 22 && Math.abs(q.x - it.x) < (q.text.length + it.text.length) * 3.6)) continue;
+      placed.push(it);
+    }
+    return placed;
+  })();
   let sheet: React.ReactNode = null;
   if (mode.kind === 'done') {
     sheet = (
@@ -512,53 +556,55 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
         <>
           <View style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
             <View style={{ flex: 1 }}>
-              <Text variant="displayM">{sectorLabel(sec.id)}</Text>
-              <Text variant="bodyS" tone="secondary">
-                Lugar marcado · {(map.availability.sectors[sec.id]?.free ?? 0).toLocaleString('pt-BR')} livres · {gatesOf(sec.id)}
+              <Text variant="titleL">{sectorLabel(sec.id)}</Text>
+              <Text variant="bodyS" tone="secondary" numberOfLines={1}>
+                Lugar marcado · {(map.availability.sectors[sec.id]?.free ?? 0).toLocaleString('pt-BR')} livres · Portão {sec.gates.join(' ou ')}
               </Text>
             </View>
             <Text variant="displayS">{formatCurrency(map.prices[sec.id]?.plan ?? 0)}</Text>
           </View>
-          <QuantityStepper value={quantity} onChange={setQuantity} />
-          <Button label="Escolher para mim" onPress={autoPick} />
-          <Text variant="bodyS" tone="secondary">
-            Ou toque num bloco para ver as cadeiras.
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <QuantityStepper value={quantity} onChange={setQuantity} bare />
+            <Button label="Escolher para mim" onPress={autoPick} fullWidth style={{ flex: 1 }} />
+          </View>
         </>
       );
     } else if (sec && level === 'setor') {
+      // compacta: a cena tem que continuar à vista; a foto da vista vira miniatura ao lado do nome
       sheet = (
         <>
-          <View style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            {sectorView ? (
+              <View style={{ width: 88, height: 50, borderRadius: 8, overflow: 'hidden', backgroundColor: colors.bgRaised2 }}>
+                <SectorViewImage uri={sectorView} />
+              </View>
+            ) : null}
             <View style={{ flex: 1 }}>
-              <Text variant="displayM">{sectorLabel(sec.id)}</Text>
-              <Text variant="bodyS" tone="secondary">
-                Lugar livre no setor: você escolhe onde ficar na chegada.
+              <Text variant="titleL" numberOfLines={1}>
+                {sectorLabel(sec.id)}
+              </Text>
+              <Text variant="bodyS" tone="secondary" numberOfLines={1}>
+                Lugar livre no setor · Portão {sec.gates.join(' ou ')}
               </Text>
             </View>
             <Text variant="displayS">{formatCurrency(map.prices[sec.id]?.plan ?? 0)}</Text>
           </View>
-          {sectorView ? (
-            <View style={{ aspectRatio: 16 / 9, borderRadius: 12, overflow: 'hidden', backgroundColor: colors.bgRaised2 }}>
-              <SectorViewImage uri={sectorView} />
-            </View>
-          ) : null}
-          <Text variant="bodyS" tone="secondary">
-            {gatesOf(sec.id)}
-            {sectorView ? ' · vista do setor aproximada · demonstração' : ''}
-          </Text>
-          <QuantityStepper value={quantity} onChange={setQuantity} />
-          <Button label="Continuar" onPress={() => holdSector(sec.id)} loading={busy} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <QuantityStepper value={quantity} onChange={setQuantity} bare />
+            <Button label="Continuar" onPress={() => holdSector(sec.id)} loading={busy} fullWidth style={{ flex: 1 }} />
+          </View>
         </>
       );
     } else if (level === 'bloco') {
       sheet = (
         <>
           <SeatLegend palette={map.spec.seat.palette.map((p) => p.color)} />
-          <QuantityStepper value={quantity} onChange={setQuantity} />
-          <Text variant="bodyS" tone="secondary">
-            Toque numa cadeira livre. Numeração demonstrativa.
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <Text variant="bodyS" tone="secondary" style={{ flex: 1 }}>
+              Toque numa cadeira livre. Numeração demonstrativa.
+            </Text>
+            <QuantityStepper value={quantity} onChange={setQuantity} bare />
+          </View>
         </>
       );
     }
@@ -636,6 +682,7 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
         </View>
       </SafeAreaView>
 
+      <SceneLabels items={sceneLabels} />
       {tag ? <SceneTag x={tag.x} y={tag.y} title={tag.title} detail={tag.detail} width={width} /> : null}
 
       {/* vizinhança do OpenStreetMap (ODbL): atribuição enquanto ela aparece */}
@@ -669,7 +716,10 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
           </View>
         </SafeAreaView>
       ) : sheet ? (
-        <Sheet onLayoutHeight={setSheetH}>
+        <Sheet
+          onLayoutHeight={setSheetH}
+          onDismiss={(mode.kind === 'browse' && level !== 'estadio') || mode.kind === 'seat' || mode.kind === 'box' ? () => void goBack() : undefined}
+        >
           {sheet}
           {showList ? (
             <Button label="Escolher pela lista" variant="link" icon="list" onPress={() => setListOpen(true)} />
