@@ -31,6 +31,8 @@ type Step =
   | { drag: [number, number] }
   /** Pinça com dois dedos em volta de (x, y): `scale` > 1 aproxima, < 1 afasta. Alvo opcional: 'setor:id'/'bloco:id'. */
   | { pinch: { at?: string; x?: number; y?: number; scale: number; ms?: number } }
+  /** Dois dedos arrastando juntos na vertical (inclina a vista) ou na horizontal (gira). */
+  | { tilt: [number, number] }
   | { crumb: 'estadio' | 'setor' }
   /** Cadeira livre (`bloco:0`) ou ocupada (`bloco:1`) perto do meio do bloco. */
   | { seat: string }
@@ -134,6 +136,9 @@ const PHASES: Record<string, Shot[]> = {
     { name: '05b-zoom-continuo-4', url: S(''), steps: [{ drag: [-150, 0] }, 'idle', { pinch: { x: 195, y: 400, scale: 2.6 } }, 'idle', { pinch: { x: 195, y: 400, scale: 2.6 } }, 'idle', { pinch: { x: 195, y: 400, scale: 2.6 } }, 'idle', { pinch: { x: 195, y: 400, scale: 2.6 } }, 'idle', { wait: 900 }] },
     { name: '06-um-dedo-arrasta', url: S(''), steps: [{ drag: [0, -180] }, 'idle', { wait: 300 }] },
     { name: '07-tema-claro', url: S('tema=claro') },
+    { name: '08-perspectiva', url: S(''), steps: [{ tilt: [0, -170] }, 'idle', { wait: 300 }] },
+    { name: '09-perspectiva-baixa', url: S(''), steps: [{ tilt: [0, -170] }, 'idle', { tilt: [0, -120] }, 'idle', { wait: 300 }] },
+    { name: '10-perspectiva-girada', url: S(''), steps: [{ tilt: [0, -170] }, 'idle', { tilt: [0, -100] }, 'idle', { tilt: [160, 0] }, 'idle', { wait: 300 }] },
   ],
   // Ajustes pedidos depois da fase 5 (docs/seatmap/AJUSTES.md)
   ajustes: [
@@ -240,6 +245,18 @@ async function runSteps(page: Page, steps: Step[], out: string) {
         await touch('touchMove', x0 + (dx * i) / 16, y0 + (dy * i) / 16);
       }
       await touch('touchEnd', x0 + dx, y0 + dy);
+    } else if ('tilt' in st) {
+      const [dx, dy] = st.tilt;
+      const pts = (k: number) => [
+        { x: 150 + dx * k, y: 420 + dy * k, id: 0 },
+        { x: 240 + dx * k, y: 420 + dy * k, id: 1 },
+      ];
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pts(0) });
+      for (let i = 1; i <= 30; i++) {
+        await page.waitForTimeout(16);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pts(i / 30) });
+      }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     } else if ('pinch' in st) {
       const { scale, ms = 700 } = st.pinch;
       const c = st.pinch.at ? await point(st.pinch.at) : { x: st.pinch.x ?? 195, y: st.pinch.y ?? 420 };

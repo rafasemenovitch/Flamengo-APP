@@ -3,8 +3,8 @@
  * neutros, sRGB, sombra assada), dos perfis de qualidade, do pós-processamento e do desenho sob demanda
  * (a cena é estática: só desenha quando algo muda).
  *
- * O canvas é transparente: o fundo é o do tema do app (quem hospeda a cena pinta a cor), e a
- * esplanada se dissolve nele pelo alfa.
+ * A cena tem céu de verdade, a vizinhança real (quando o estádio tem) e o relevo até o horizonte,
+ * com névoa de distância: nada de fundo vazio. O tema do app vale para a interface por cima.
  *
  * Sem React e sem nada da WebView: o mesmo código roda na página de dev e, na fase 5, no app.
  */
@@ -64,8 +64,6 @@ export class Stage {
   spec?: StadiumSpec;
   layout?: StadiumLayout;
   parts?: { bowl: BowlBuild; shell: ShellBuild; structure: StructureBuild; pitch: PitchBuild; roof?: RoofBuild; seats: SeatsLayer };
-  /** Céu só para a vista do lugar (a cena de compra não tem céu nem horizonte). */
-  private skyDome?: THREE.Mesh;
   rig?: LightingRig;
   readonly target = new THREE.Vector3();
   private composer?: EffectComposer;
@@ -95,7 +93,7 @@ export class Stage {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     // a cena é estática: a sombra é calculada só quando a luz muda
     this.renderer.shadowMap.autoUpdate = false;
-    this.camera = new THREE.PerspectiveCamera(34, 1, 2, 4000);
+    this.camera = new THREE.PerspectiveCamera(34, 1, 2, 9000);
     // camada 2: destaques que não entram na vista do lugar (o vidro vermelho do camarote escolhido)
     this.camera.layers.enable(2);
     this.resize();
@@ -116,17 +114,20 @@ export class Stage {
     this.scene.add(bowl.group, shell.group, structure.group, pitch.group, seats.group);
     if (roof) this.scene.add(roof.group);
     if (surroundings) {
-      // a vizinhança começa a sumir a ~50 m da fachada e some de vez antes da borda do recorte
-      const from = shell.envelope.maxRadius + 45;
-      const to = Math.min(surroundings.radius - 10, shell.envelope.maxRadius + 150);
-      this.scene.add(buildSurroundings(surroundings, q, shell.envelope.base, { from, to }).group);
-      // a esplanada clara continua até a vizinhança (sem anel escuro entre as duas)
-      shell.setGroundFade(14, 30);
+      // vizinhança, cidade e relevo até o horizonte; a esplanada deixa de esmaecer (o chão continua)
+      this.scene.add(buildSurroundings(surroundings, q, shell.envelope.base).group);
+      shell.setGroundFade(400, 500);
+    } else {
+      // estádio sem vizinhança cadastrada: chão neutro até o horizonte (a névoa faz a distância)
+      const ground = new THREE.Mesh(new THREE.CircleGeometry(7000, 96), new THREE.MeshStandardMaterial({ color: '#A7A397', roughness: 1 }));
+      ground.rotation.x = -Math.PI / 2;
+      ground.position.y = -1.0;
+      ground.receiveShadow = true;
+      ground.name = 'generic-ground';
+      this.scene.add(ground);
+      shell.setGroundFade(400, 500);
     }
     this.parts = { bowl, shell, structure, pitch, roof, seats };
-    this.skyDome = this.buildSkyDome();
-    this.skyDome.visible = false;
-    this.scene.add(this.skyDome);
 
     this.rig = createLighting({
       scene: this.scene,
@@ -144,40 +145,20 @@ export class Stage {
     this.requestRender();
   }
 
-  private buildSkyDome() {
-    const mat = new THREE.ShaderMaterial({
-      side: THREE.BackSide,
-      depthWrite: false,
-      uniforms: {},
-      vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `varying vec3 vDir;
-        void main(){
-          float y = clamp(vDir.y, 0.0, 1.0);
-          vec3 day = mix(vec3(0.74, 0.84, 0.95), vec3(0.30, 0.52, 0.86), pow(y, 0.6));
-          gl_FragColor = vec4(day, 1.0);
-          #include <colorspace_fragment>
-        }`,
-    });
-    const m = new THREE.Mesh(new THREE.SphereGeometry(1800, 32, 16), mat);
-    m.name = 'seat-view-sky';
-    m.frustumCulled = false;
-    return m;
-  }
-
   /** Vista do lugar aberta (céu, sem áreas marcadas). */
   private viewOpen = false;
   /** Céu da vista do lugar. */
   setSkyVisible(on: boolean) {
     this.viewOpen = on;
     this.applyAreas(on ? 0 : this.areas);
-    if (!this.skyDome) return;
-    this.skyDome.visible = on;
+
     this.requestRender();
   }
 
   /** Plano próximo da câmera: menor no ponto de vista sentado, maior no resto (precisão de profundidade). */
-  setNear(near: number) {
+  setNear(near: number, far?: number) {
     this.camera.near = near;
+    if (far) this.camera.far = far;
     this.camera.updateProjectionMatrix();
   }
 
@@ -197,11 +178,9 @@ export class Stage {
     const r = this.renderer;
     const size = r.getSize(new THREE.Vector2());
     const pr = r.getPixelRatio();
-    const cam = new THREE.PerspectiveCamera(fov, width / height, 0.3, 4000);
+    const cam = new THREE.PerspectiveCamera(fov, width / height, 0.3, 9000);
     cam.position.copy(eye);
     cam.lookAt(target);
-    const skyWas = this.skyDome?.visible ?? false;
-    if (this.skyDome) this.skyDome.visible = true;
     // a foto é a vista de verdade: sem as áreas marcadas
     this.applyAreas(0);
     r.setPixelRatio(1);
@@ -214,7 +193,6 @@ export class Stage {
       this.composer.setPixelRatio(pr);
       this.composer.setSize(size.x, size.y);
     }
-    if (this.skyDome) this.skyDome.visible = skyWas;
     this.applyAreas(this.viewOpen ? 0 : this.areas);
     this.renderNow();
     return url;

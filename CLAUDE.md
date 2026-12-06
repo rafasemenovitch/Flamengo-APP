@@ -36,7 +36,7 @@ Na Anybody, a maiúscula (1350 unidades) é mais baixa que as hastes das minúsc
 - Para valer, **todo texto em Anybody passa pelo `<Text>` do design system**. Não use `Text` do `react-native` com `fontFamily` Anybody em palavras com minúsculas. Se precisar (SVG, `TextInput`), aplique `withCapCorrection`/`splitCaps` ou use só maiúsculas e números.
 - Ao trocar ou adicionar uma instância da Anybody, meça de novo cap height × haste do "l" e ajuste `ANYBODY_CAP_SCALE` se mudar.
 
-## Modo Maracanã (mapa 3D do estádio)
+## Modo Maracanã (mapa de orientação no estádio)
 
 Plano completo e critérios de aceite: `docs/maracana/`. Trabalho em fases; cada fase termina com prints (`npm run map:shots -- <fase>`), commit e aprovação do usuário.
 
@@ -46,6 +46,18 @@ Plano completo e critérios de aceite: `docs/maracana/`. Trabalho em fases; cada
 - Todo setor, portão, rampa e ponto tem `source` e `confidence` (`confirmado`, `fonte_unica`, `estimado`). Nunca inventar posição sem marcar `estimado`. Divergências vão para o `SOURCES.md` do estádio. `src/__tests__/stadiumData.test.ts` confere isso.
 - `src/services/stadium/` é genérico (serve ao Morumbis também): nada de "Maracanã" na lógica, só nos dados.
 - No Modo Maracanã: sem mascote, sem QR Code de ingresso (acesso é por biometria facial), sem exigir ingresso, sem ícone ou texto de bebida alcoólica.
+
+## Mapa de compra (escolha do lugar em "Comprar ingresso")
+
+São **dois mapas diferentes**: o Modo Maracanã (MapLibre, orientação no dia do jogo) e o mapa de compra (Three.js procedural, escolha do lugar). Um não mexe no outro. Plano, fases e prints: `docs/seatmap/`; pedidos de ajuste: `docs/seatmap/AJUSTES.md`; estádio novo: `docs/seatmap/NOVO-ESTADIO.md`.
+
+- Motor: Three.js + camera-controls numa `react-native-webview` (roda no Expo Go). Cena em `seatmap/web/` (TS puro, sem React); interface em `src/features/seatmap/` com o design system; contrato e demonstração em `src/services/seatmap/`.
+- Tudo sai da especificação do estádio (`assets/stadiums/<id>/seatmap/stadium.spec.json`, validada por `schema.ts`). O gerador e o serviço não citam estádio nenhum (`seatmapSpec.test.ts` confere). Contagem de cadeiras é a oficial; o que não tem fonte fica `estimado`.
+- Gerados, nunca à mão: `npm run seat:data` (especificação), `npm run seat:entorno` (vizinhança do OpenStreetMap, ODbL, com "© OpenStreetMap" na tela), `npm run seat:build` (HTML da WebView em `seatmap/build/` e os módulos em `src/services/seatmap/generated/`). Os gerados vão no commit. Dados e estilo nunca dentro do HTML: chegam pelo `init`.
+- Decisões aprovadas: luz sempre de dia, natural (sem noite, sem refletores acesos); céu de verdade, vizinhança real, cidade e relevo até o horizonte com névoa (nada de fundo preto); estádio de cima e centralizado ao abrir e ao voltar; zoom contínuo pela pinça do estádio até a cadeira (o nível acompanha a câmera) e também por toques; um dedo arrasta, dois dedos aproximam, inclinam e giram; setores e blocos à venda em vermelho claro com contorno preto e nome; folhas compactas que fecham arrastando para baixo; sair só pela seta.
+- Compra simulada: reserva de 10 minutos, nada cobrado, ingresso na carteira com bloco, fila e cadeira; código sempre "DEMONSTRATIVO". Sem mascote, sem bebida alcoólica. Estádio sem mapa (fora de casa) cai na compra antiga.
+- Desempenho: desenho sob demanda; perfis `alto`/`baixo` (`seatmap/web/quality.ts`) com sombra assada ≤ 2048; a cena baixa a resolução sozinha se ficar abaixo de ~28 fps. Se o 3D não abrir, a tela oferece a lista e "Tentar de novo"; com leitor de tela, a lista abre sozinha.
+- Prints: `npm run seat:shots -- <fase>` (página de dev, placa de vídeo). Evitar o `map/tools/app-shots.ts` para a cena 3D: ele desenha no processador e esquenta o Mac.
 
 ## Quem é o Cria? (jogo diário da Nação)
 

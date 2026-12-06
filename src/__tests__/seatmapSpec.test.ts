@@ -158,8 +158,8 @@ describe('vizinhança do estádio (cena de compra)', () => {
     expect(sur.source).toMatch(/ODbL/);
   });
 
-  it('é recortada num raio curto (ambienta, não é mapa)', () => {
-    expect(sur.radius).toBeLessThanOrEqual(400);
+  it('é recortada perto do estádio (ambienta, não é mapa)', () => {
+    expect(sur.radius).toBeLessThanOrEqual(700);
     for (const [u, v] of sur.trees) expect(Math.hypot(u, v)).toBeLessThan(sur.radius);
     for (const r of sur.roads) expect(r.pts.length).toBeGreaterThan(1);
   });

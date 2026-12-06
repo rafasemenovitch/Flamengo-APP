@@ -586,8 +586,12 @@ export class SeatMapController {
       changed = this.controls.update(dt);
       // perto das cadeiras o plano de corte da câmera encolhe junto (senão o degrau some)
       if (changed && !this.view) {
-        const near = Math.min(2, Math.max(0.12, this.controls.distance * 0.06));
-        if (Math.abs(near - this.stage.camera.near) > 0.02) this.stage.setNear(near);
+        // e o alcance também (a precisão de profundidade é near/far): de perto o horizonte fica atrás
+        // das arquibancadas, de longe a cidade e o relevo vão até 9 km
+        const d = this.controls.distance;
+        const near = Math.min(2, Math.max(0.12, d * 0.06));
+        const far = Math.min(9000, Math.max(2500, d * 40));
+        if (Math.abs(near - this.stage.camera.near) > 0.02 || Math.abs(far - this.stage.camera.far) > 50) this.stage.setNear(near, far);
       }
       // zoom contínuo: o nível acompanha a câmera (no máximo a cada 120 ms)
       if (changed && now < this.userUntil && now - this.lastTrack > 120) {

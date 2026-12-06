@@ -1,5 +1,6 @@
 /**
- * Luz da cena de compra: sempre de dia, natural. O fundo é o do tema do app; o céu só ilumina.
+ * Luz e céu da cena de compra: sempre de dia, natural. O céu físico (Preetham) aparece de verdade
+ * no fundo, com nuvens altas, e uma névoa de distância junta a cidade e o relevo com o horizonte.
  *
  * Sem noite nem refletores acesos: luz artificial atrapalha quem está escolhendo lugar. O horário
  * do jogo só decide de onde vem o sol (data, hora e latitude); se o jogo é à noite ou o sol está
@@ -46,7 +47,54 @@ export const TONE = { mapping: THREE.NeutralToneMapping, exposure: 0.8 };
 export interface LightingRig {
   sun: THREE.DirectionalLight;
   hemi: THREE.HemisphereLight;
+  /** Céu e nuvens visíveis (desenhados no fundo, atrás de tudo). */
+  sky: THREE.Object3D;
   dispose(): void;
+}
+
+/** Cor do horizonte (névoa): o mesmo azul claro e enevoado da base do céu. */
+export const HAZE = '#D3DEE8';
+
+/**
+ * Nuvens altas: uma cúpula com ruído (fbm) projetado num plano a ~2 km, mais densas longe do sol
+ * e mais ralas no alto; sempre desenhadas no fundo (atrás de tudo, sem profundidade).
+ */
+function buildClouds(sunDir: THREE.Vector3) {
+  const mat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    depthTest: false,
+    uniforms: { uSun: { value: sunDir.clone() } },
+    vertexShader: `varying vec3 vDir;
+      void main() {
+        vDir = normalize(position);
+        vec4 p = projectionMatrix * modelViewMatrix * vec4(position + cameraPosition, 1.0);
+        gl_Position = p.xyww;
+      }`,
+    fragmentShader: `varying vec3 vDir; uniform vec3 uSun;
+      float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+      float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int k = 0; k < 5; k++) { s += a * n(p); p = p * 2.03 + 17.0; a *= 0.5; } return s; }
+      void main() {
+        if (vDir.y < 0.01) discard;
+        vec2 uv = vDir.xz / vDir.y * 0.55;
+        float c = fbm(uv * 1.6 + vec2(3.0, 7.0));
+        float d = smoothstep(0.52, 0.78, c);
+        // perto do horizonte as nuvens se fundem na névoa; no alto, céu mais limpo
+        d *= smoothstep(0.02, 0.12, vDir.y) * (1.0 - 0.45 * smoothstep(0.55, 0.95, vDir.y));
+        float lit = 0.82 + 0.18 * max(0.0, dot(normalize(vDir), normalize(uSun)));
+        vec3 col = mix(vec3(0.80, 0.83, 0.87), vec3(1.0), smoothstep(0.55, 0.9, c)) * lit;
+        gl_FragColor = vec4(col, d * 0.85);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const m = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), mat);
+  m.frustumCulled = false;
+  m.renderOrder = -10;
+  m.name = 'clouds';
+  return m;
 }
 
 export interface RigOptions {
@@ -114,10 +162,27 @@ export function createLighting(o: RigOptions): LightingRig {
   // preenchimento: céu claro em cima, chão quente embaixo
   const hemi = new THREE.HemisphereLight(LIGHT.sky, LIGHT.ground, LIGHT.hemi);
 
-  scene.add(sun, sun.target, hemi);
+  // céu visível: o mesmo céu físico da luz, desenhado no fundo (o shader do Sky já vai para o
+  // plano distante), mais as nuvens
+  const skyGroup = new THREE.Group();
+  skyGroup.name = 'sky';
+  const visibleSky = new Sky();
+  visibleSky.scale.setScalar(1000);
+  const vu = visibleSky.material.uniforms as Record<string, { value: unknown }>;
+  vu.turbidity!.value = 5;
+  vu.rayleigh!.value = 1.2;
+  vu.mieCoefficient!.value = 0.004;
+  vu.mieDirectionalG!.value = 0.75;
+  (vu.sunPosition!.value as THREE.Vector3).copy(dir);
+  visibleSky.renderOrder = -11;
+  visibleSky.frustumCulled = false;
+  skyGroup.add(visibleSky, buildClouds(dir));
+
+  scene.add(sun, sun.target, hemi, skyGroup);
   scene.environment = env;
   scene.environmentIntensity = LIGHT.env;
-  scene.fog = null;
+  // névoa de distância: a cidade e o relevo vão clareando até o horizonte
+  scene.fog = new THREE.FogExp2(HAZE, 0.00026);
   renderer.toneMapping = TONE.mapping;
   renderer.toneMappingExposure = LIGHT.exposure;
   renderer.shadowMap.needsUpdate = true;
@@ -125,6 +190,7 @@ export function createLighting(o: RigOptions): LightingRig {
   return {
     sun,
     hemi,
+    sky: skyGroup,
     dispose() {
       env.dispose();
       pmrem.dispose();

@@ -58,4 +58,6 @@ export interface Surroundings {
   buildings: { h: number; kind: string; pts: [number, number][] }[];
   rails: [number, number][][];
   trees: [number, number][];
+  /** Picos reais com altitude (u, v, m), para o relevo no horizonte (Tijuca, Sumaré...). */
+  peaks?: [number, number, number][];
 }

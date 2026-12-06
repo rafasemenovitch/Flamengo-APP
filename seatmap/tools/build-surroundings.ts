@@ -1,7 +1,8 @@
 /**
  * Vizinhança do estádio para a cena de compra: recorta o entorno do OpenStreetMap (gerado pela
  * ferramenta arquivada em seatmap/web/arquivo/entorno/, raio de 650 m) a um raio curto em volta do
- * estádio. Só ambienta: a cena dissolve tudo no fundo do tema antes da borda do recorte.
+ * estádio, e os picos com altitude para o relevo do horizonte. Só ambienta: a névoa de distância
+ * junta a vizinhança, o relevo e o céu.
  *
  * Entrada: seatmap/web/arquivo/entorno/dados/surroundings-<estádio>.json
  * Saída:   assets/stadiums/<estádio>/seatmap/surroundings.json (vai para o app pelo `seat:build`)
@@ -16,8 +17,8 @@ import type { Surroundings } from '../../src/services/seatmap/types';
 
 const ROOT = path.resolve(__dirname, '../..');
 const STADIUMS = ['maracana'];
-/** Raio do recorte (m). A cena esmaece antes disso. */
-const RADIUS = 330;
+/** Raio do recorte (m): a vizinhança inteira que o OpenStreetMap trouxe; depois dela, relevo e névoa. */
+const RADIUS = 650;
 
 type P = [number, number];
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -56,6 +57,7 @@ for (const id of STADIUMS) {
     areas: all.areas.filter((x: { pts: P[] }) => near(x.pts, R)).map((x: Surroundings['areas'][number]) => ({ ...x, pts: round(x.pts) })),
     buildings: all.buildings.filter((x: { pts: P[] }) => near(x.pts, R)).map((x: Surroundings['buildings'][number]) => ({ ...x, h: r2(x.h), pts: round(x.pts) })),
     trees: round(all.trees.filter(([u, v]: P) => Math.hypot(u, v) < R)),
+    peaks: (all.peaks ?? []).map(([u, v, e]: [number, number, number]) => [Math.round(u), Math.round(v), Math.round(e)] as [number, number, number]),
   };
   const out = path.join(ROOT, 'assets/stadiums', id, 'seatmap/surroundings.json');
   fs.writeFileSync(out, JSON.stringify(data));
