@@ -21,6 +21,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { darkColors, lightColors, palette } from '../../src/design-system/tokens/colors';
+import { SEAT_MAP } from '../../src/services/seatmap/colors';
 
 const ROOT = path.resolve(__dirname, '../..');
 const BASE = JSON.parse(
@@ -726,6 +727,10 @@ const SALE = {
     label: '#141416',
     halo: '#FFFFFF',
     rim: '#DCDBD7',
+    blockBg: '#F3EFEC',
+    seatFree: SEAT_MAP.light.free,
+    seatTaken: SEAT_MAP.light.taken,
+    seatAccessible: SEAT_MAP.light.accessible,
   },
   dark: {
     sale: '#E9A3AD',
@@ -737,6 +742,10 @@ const SALE = {
     label: '#141416',
     halo: '#F5F5F4',
     rim: '#26262A',
+    blockBg: '#24242A',
+    seatFree: SEAT_MAP.dark.free,
+    seatTaken: SEAT_MAP.dark.taken,
+    seatAccessible: SEAT_MAP.dark.accessible,
   },
 } as const;
 
@@ -749,6 +758,10 @@ const COMPRA_STATE = {
   block: { default: '' },
   /** Setor destacado por um toque longo ou pela lista. */
   selectedSector: { default: '' },
+  /** Camarote escolhido. */
+  selectedBox: { default: '' },
+  /** Camarotes já vendidos nesta partida. */
+  soldBoxes: { default: [] as string[] },
   onSale: { default: [] as string[] },
   soldOut: { default: [] as string[] },
   visitor: { default: [] as string[] },
@@ -758,14 +771,26 @@ const COMPRA_STATE = {
 const NAV = ['global-state', 'nav'];
 const SECTOR = ['get', 'sector'];
 const inState = (key: string) => ['in', SECTOR, ['array', ['global-state', key]]];
+/**
+ * Camarotes de níveis diferentes ficam um sobre o outro na planta: fora da visão do estádio,
+ * só aparecem os do setor em foco (o toque não cai no camarote do andar de cima).
+ */
+const ONE_BOX_LEVEL = ['any', ['!=', KIND, 'box'], ['==', NAV, 'estadio'], ['==', SECTOR, ['global-state', 'focus']]];
 
 function compraLayers(t: (typeof T)[Theme], c: (typeof SALE)[Theme]) {
   const modo = stadiumLayers(t);
   const keep = (id: string) => modo.find((l: { id: string }) => l.id === id)!;
   const saleColor = [
     'case',
+    // no bloco escolhido, as cadeiras falam: o fundo fica neutro
+    ['all', ['==', ['get', 'ref'], ['global-state', 'block']], ['==', SECTOR, ['global-state', 'focus']], ['==', NAV, 'bloco']],
+    c.blockBg,
     ['all', ['==', ['get', 'ref'], ['global-state', 'block']], ['==', SECTOR, ['global-state', 'focus']]],
     t.accent,
+    ['all', ['==', KIND, 'box'], ['==', ['get', 'box'], ['global-state', 'selectedBox']]],
+    t.accent,
+    ['all', ['==', KIND, 'box'], ['in', ['get', 'box'], ['array', ['global-state', 'soldBoxes']]]],
+    c.soldOut,
     ['==', SECTOR, ['global-state', 'selectedSector']],
     t.accent,
     inState('soldOut'),
@@ -802,7 +827,7 @@ function compraLayers(t: (typeof T)[Theme], c: (typeof SALE)[Theme]) {
       id: 'compra-blocks',
       type: 'fill',
       source: 'compra',
-      filter: ['match', KIND, ['block', 'box'], true, false],
+      filter: ['all', ['match', KIND, ['block', 'box'], true, false], ONE_BOX_LEVEL],
       layout: { 'fill-sort-key': ['to-number', ['get', 'level'], 1] },
       paint: { 'fill-color': saleColor },
     },
@@ -810,7 +835,7 @@ function compraLayers(t: (typeof T)[Theme], c: (typeof SALE)[Theme]) {
       id: 'compra-block-lines',
       type: 'line',
       source: 'compra',
-      filter: ['match', KIND, ['block', 'box'], true, false],
+      filter: ['all', ['match', KIND, ['block', 'box'], true, false], ONE_BOX_LEVEL],
       layout: { 'line-join': 'round' },
       paint: {
         'line-color': c.line,
@@ -835,7 +860,14 @@ function compraLayers(t: (typeof T)[Theme], c: (typeof SALE)[Theme]) {
       type: 'symbol',
       source: 'compra',
       minzoom: 16.6,
-      filter: ['all', ['==', KIND, 'label'], ['!=', NAV, 'estadio'], ['==', SECTOR, ['global-state', 'focus']]],
+      // no nível bloco, o número do bloco escolhido sai (as cadeiras falam); os vizinhos ficam
+      filter: [
+        'all',
+        ['==', KIND, 'label'],
+        ['!=', NAV, 'estadio'],
+        ['==', SECTOR, ['global-state', 'focus']],
+        ['!', ['all', ['==', NAV, 'bloco'], ['==', ['get', 'ref'], ['global-state', 'block']]]],
+      ],
       layout: {
         'text-field': ['get', 'ref'],
         'text-font': FONT.bold,
@@ -845,6 +877,51 @@ function compraLayers(t: (typeof T)[Theme], c: (typeof SALE)[Theme]) {
         'text-allow-overlap': true,
       },
       paint: { 'text-color': c.label, 'text-halo-color': c.halo, 'text-halo-width': 1.4 },
+    },
+    {
+      // cadeiras do bloco escolhido e dos vizinhos (só no nível bloco), na posição exata da
+      // especificação; o código do mapa preenche a fonte e o estado de cada uma
+      id: 'compra-seats',
+      type: 'fill',
+      source: 'compra-seats',
+      filter: ['==', NAV, 'bloco'],
+      paint: {
+        'fill-color': [
+          'case',
+          ['==', ['get', 'mine'], 1],
+          t.accent,
+          ['!=', ['get', 'state'], 0],
+          c.seatTaken,
+          ['==', ['get', 'special'], 'cadeirante'],
+          c.seatAccessible,
+          c.seatFree,
+        ],
+      },
+    },
+    {
+      id: 'compra-seats-mine',
+      type: 'line',
+      source: 'compra-seats',
+      filter: ['all', ['==', NAV, 'bloco'], ['==', ['get', 'mine'], 1]],
+      paint: { 'line-color': c.line, 'line-width': ['interpolate', ['linear'], ['zoom'], 19.5, 1.6, 21, 2.2, 22.5, 3.2] },
+    },
+    {
+      // número da cadeira de bem perto
+      id: 'compra-seat-numbers',
+      type: 'symbol',
+      source: 'compra-seat-points',
+      minzoom: 22.2,
+      filter: ['==', NAV, 'bloco'],
+      layout: {
+        'text-field': ['get', 'n'],
+        'text-font': FONT.semibold,
+        'text-size': 9,
+        'text-pitch-alignment': 'map',
+        'text-rotation-alignment': 'map',
+        'text-rotate': ['get', 'rot'],
+        'text-allow-overlap': true,
+      },
+      paint: { 'text-color': '#FFFFFF' },
     },
     {
       // nomes das áreas (Norte, Leste Inferior, Visitante...): só no estádio
@@ -880,6 +957,8 @@ function buildCompra(theme: Theme) {
       gates: modo.sources.gates,
       compra: { type: 'geojson', data: EMPTY, tolerance: 0.1, maxzoom: 22 },
       'compra-labels': { type: 'geojson', data: EMPTY },
+      'compra-seats': { type: 'geojson', data: EMPTY, tolerance: 0, maxzoom: 24 },
+      'compra-seat-points': { type: 'geojson', data: EMPTY, maxzoom: 24 },
     },
     layers: [...baseLayers(t), ...compraLayers(t, SALE[theme])],
   };

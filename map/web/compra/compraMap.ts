@@ -18,9 +18,10 @@ import maplibregl, { type GeoJSONSource, type Map as MlMap, type StyleSpecificat
 
 import type { StadiumData } from '../../../src/services/stadium/types';
 import { centerOf, geoFrame, saleAreas } from '../../../src/services/seatmap/geo';
-import { StadiumLayout } from '../../../src/services/seatmap/layout';
-import type { StadiumSpec } from '../../../src/services/seatmap/types';
-import type { CompraMapInit, FromScene, NavTarget, SectorSaleState } from '../../../seatmap/web/protocol';
+import { StadiumLayout, polar, spanAt } from '../../../src/services/seatmap/layout';
+import { applyTaken, generateAvailability, nearestGroup, type Availability } from '../../../src/services/seatmap/occupancy';
+import type { SeatPlace, StadiumSpec } from '../../../src/services/seatmap/types';
+import type { CompraMapInit, FromScene, NavTarget, OccupancyParams, SectorSaleState } from '../../../seatmap/web/protocol';
 import { applyStyleImages } from '../images';
 
 type Theme = 'light' | 'dark';
@@ -28,7 +29,10 @@ type Feature = import('geojson').Feature;
 type FC = import('geojson').FeatureCollection;
 
 /** Zoom em que cada nível começa e termina (com folga para não piscar na fronteira). */
-const ZOOM = { setorIn: 17.05, setorOut: 16.8, blocoIn: 18.6, blocoOut: 18.3, setor: 17.55, bloco: 19.1, max: 20.5, min: 15.3 };
+const ZOOM = { setorIn: 17.05, setorOut: 16.8, blocoIn: 19.6, blocoOut: 19.3, setor: 17.55, max: 23, min: 15.3 };
+/** Área de toque de uma cadeira: 44 pt em volta do dedo (mais, se a cadeira está grande na tela). */
+const SEAT_RADIUS = 22;
+const EARTH = 40_075_016.686;
 const ease = (t: number) => 1 - (1 - t) ** 3;
 
 function bearingTo(a: [number, number], b: [number, number]) {
@@ -42,6 +46,7 @@ export interface CompraMapOptions {
   init: CompraMapInit;
   theme: Theme;
   sectorStates: Record<string, SectorSaleState>;
+  occupancy: OccupancyParams;
   reducedMotion?: boolean;
   emit: (msg: FromScene) => void;
 }
@@ -61,6 +66,13 @@ export class CompraMap {
   private userMove = false;
   private lastTrack = 0;
   private reduced: boolean;
+  private readonly layout: StadiumLayout;
+  private readonly geo: ReturnType<typeof geoFrame>;
+  private av: Availability;
+  private quantity = 1;
+  /** Cadeiras escolhidas (o grupo inteiro) e as desenhadas agora (bloco e vizinhos). */
+  private mine: string[] = [];
+  private shown: { blockIds: string[]; seats: SeatPlace[] } = { blockIds: [], seats: [] };
 
   constructor(private readonly o: CompraMapOptions) {
     const t0 = performance.now();
@@ -69,7 +81,10 @@ export class CompraMap {
     this.styles = o.init.styles as Record<Theme, StyleSpecification>;
     this.states = o.sectorStates;
     this.reduced = !!o.reducedMotion || (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
-    this.areas = saleAreas(o.spec, new StadiumLayout(o.spec)) as unknown as FC;
+    this.layout = new StadiumLayout(o.spec);
+    this.geo = geoFrame(o.spec);
+    this.av = this.availability(o.occupancy);
+    this.areas = saleAreas(o.spec, this.layout) as unknown as FC;
     const style = this.withData(this.styles[o.theme]);
     o.container.style.background = (style.metadata as Record<string, string>)['fla:background']!;
     this.map = new maplibregl.Map({
@@ -156,6 +171,12 @@ export class CompraMap {
     this.map.setGlobalStateProperty('onSale', ids.filter((id) => this.sellable(id)));
     this.map.setGlobalStateProperty('soldOut', ids.filter((id) => this.states[id] === 2));
     this.map.setGlobalStateProperty('visitor', this.o.init.visitorSectors);
+    this.map.setGlobalStateProperty(
+      'soldBoxes',
+      Object.entries(this.av.boxesSold ?? {})
+        .filter(([, sold]) => sold)
+        .map(([id]) => id)
+    );
   }
   private applyNav() {
     const s = this.state;
@@ -194,6 +215,124 @@ export class CompraMap {
   }
   setReducedMotion(on: boolean) {
     this.reduced = on;
+  }
+
+  // ───────────────────────────── ocupação e cadeiras
+  private availability(occ: OccupancyParams) {
+    return applyTaken(this.o.spec, this.layout, generateAvailability(this.o.spec, this.layout, occ), occ.taken ?? []);
+  }
+  setOccupancy(occ: OccupancyParams, states: Record<string, SectorSaleState>) {
+    this.av = this.availability(occ);
+    this.setSectorStates(states);
+    if (this.shown.blockIds.length) this.showSeats(this.shown.blockIds[0]!, true);
+  }
+  setQuantity(n: number) {
+    this.quantity = Math.max(1, Math.min(4, Math.round(n)));
+  }
+
+  /** Blocos vizinhos no mesmo anel (as cadeiras deles aparecem junto). */
+  private neighbors(blockId: string) {
+    const b = this.o.spec.blocks.find((x) => x.id === blockId);
+    if (!b) return [];
+    const near = (a: number, c: number) => Math.abs(((a - c + 540) % 360) - 180) < 0.6;
+    return this.o.spec.blocks
+      .filter((x) => x.tierId === b.tierId && x.id !== b.id && (near(x.span.from, b.span.to) || near(x.span.to, b.span.from)))
+      .map((x) => x.id);
+  }
+
+  /** Estado (0 livre) de cada cadeira de um bloco, na ordem do layout. */
+  private states0(blockId: string) {
+    return this.av.blocks[blockId] ?? [];
+  }
+
+  /**
+   * Desenha as cadeiras do bloco e dos vizinhos: um retângulo por cadeira, na posição exata, com a
+   * frente virada para o campo.
+   */
+  private showSeats(blockId: string, force = false) {
+    const ids = [blockId, ...this.neighbors(blockId)].filter((id) => {
+      const b = this.o.spec.blocks.find((x) => x.id === id);
+      return b && this.sector(b.sectorId)?.seatingRule === 'assentoMarcado';
+    });
+    if (!force && ids.join() === this.shown.blockIds.join()) return this.paintSeats();
+    const seats: SeatPlace[] = [];
+    for (const id of ids) {
+      const b = this.o.spec.blocks.find((x) => x.id === id)!;
+      seats.push(...this.layout.seats(b));
+    }
+    this.shown = { blockIds: ids, seats };
+    this.paintSeats();
+  }
+  private hideSeats() {
+    this.shown = { blockIds: [], seats: [] };
+    (this.map.getSource('compra-seats') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: [] });
+    (this.map.getSource('compra-seat-points') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: [] });
+  }
+  private paintSeats() {
+    const w = this.o.spec.seat.width * 0.84,
+      d = this.o.spec.seat.depth * 0.62;
+    const mine = new Set(this.mine);
+    const polys: Feature[] = [],
+      pts: Feature[] = [];
+    const center = this.data.venue.center as [number, number];
+    let k = 0;
+    for (const id of this.shown.blockIds) {
+      const st = this.states0(id);
+      const b = this.o.spec.blocks.find((x) => x.id === id)!;
+      this.layout.seats(b).forEach((seat, i) => {
+        const r = polar(seat.phi, 1),
+          t = { u: -r.v, v: r.u };
+        const corner = (a: number, c: number) => this.geo.toLngLat(seat.u + t.u * a + r.u * c, seat.v + t.v * a + r.v * c);
+        const ring = [corner(-w / 2, -d / 2), corner(w / 2, -d / 2), corner(w / 2, d / 2), corner(-w / 2, d / 2)];
+        const props = { id: seat.id, state: st[i] ?? 1, mine: mine.has(seat.id) ? 1 : 0, special: seat.kind };
+        polys.push({ type: 'Feature', properties: props, geometry: { type: 'Polygon', coordinates: [[...ring, ring[0]!]] } });
+        const at = this.geo.toLngLat(seat.u, seat.v);
+        pts.push({ type: 'Feature', properties: { n: String(seat.number), rot: bearingTo(at, center) }, geometry: { type: 'Point', coordinates: at } });
+        k++;
+      });
+    }
+    void k;
+    (this.map.getSource('compra-seats') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: polys });
+    (this.map.getSource('compra-seat-points') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: pts });
+  }
+
+  /** Cadeira livre mais perto do dedo (e a mais perto de todas, para avisar "ocupada"). */
+  private tapSeat(point: { x: number; y: number }) {
+    if (this.state.level !== 'bloco' || !this.shown.seats.length) return false;
+    const z = this.map.getZoom();
+    const mpp = (EARTH * Math.cos((this.o.spec.latitude * Math.PI) / 180)) / (512 * 2 ** z);
+    const seatPx = this.o.spec.seat.width / mpp;
+    const radius = Math.max(SEAT_RADIUS, seatPx * 0.7);
+    let any: { seat: SeatPlace; state: number; dist: number } | null = null,
+      free: { seat: SeatPlace; dist: number } | null = null;
+    for (const id of this.shown.blockIds) {
+      const st = this.states0(id);
+      const b = this.o.spec.blocks.find((x) => x.id === id)!;
+      this.layout.seats(b).forEach((seat, i) => {
+        const q = this.map.project(this.geo.toLngLat(seat.u, seat.v));
+        const dist = Math.hypot(q.x - point.x, q.y - point.y);
+        if (!any || dist < any.dist) any = { seat, state: st[i] ?? 1, dist };
+        if ((st[i] ?? 1) === 0 && dist <= radius && (!free || dist < free.dist)) free = { seat, dist };
+      });
+    }
+    const a = any as { seat: SeatPlace; state: number; dist: number } | null;
+    const f = free as { seat: SeatPlace; dist: number } | null;
+    if (!a || a.dist > radius * 2) return false;
+    const occ = Math.max(10, radius * 0.45);
+    if (!f || (a.state !== 0 && a.dist < occ && f.dist > occ * 2)) {
+      if (a.state !== 0) this.o.emit({ type: 'seatUnavailableTapped', seatId: a.seat.id, x: point.x, y: point.y });
+      return true;
+    }
+    const group = nearestGroup(this.layout, this.av, this.o.spec, f.seat.id, this.quantity) ?? [f.seat];
+    this.mine = group.map((x) => x.id);
+    // cadeira num bloco vizinho: ele passa a ser o bloco atual (sem mexer a câmera)
+    if (f.seat.blockId !== this.state.blockId) {
+      const b = this.o.spec.blocks.find((x) => x.id === f.seat.blockId)!;
+      this.setState({ level: 'bloco', sectorId: b.sectorId, blockId: b.id });
+    }
+    this.paintSeats();
+    this.o.emit({ type: 'seatTapped', seatId: f.seat.id, seatIds: this.mine, partial: group.length < this.quantity });
+    return true;
   }
 
   // ───────────────────────────── câmera
@@ -251,13 +390,24 @@ export class CompraMap {
     if (!use.length) return null;
     const at = centerOf(use as never);
     const c = this.data.venue.center as [number, number];
+    // camarotes têm 2 a 3 m de largura: a câmera chega bem mais perto, quase de cima
+    if (!shapes.length) return { center: at, zoom: 20.7, pitch: 20, bearing: bearingTo(at, c) };
     return { center: [at[0] * 0.78 + c[0] * 0.22, at[1] * 0.78 + c[1] * 0.22], zoom: ZOOM.setor, pitch: 42, bearing: bearingTo(at, c) };
   }
+  /** O bloco inteiro na largura da tela, de frente para o campo, quase de cima (cadeiras legíveis). */
   private blockCamera(blockId: string): maplibregl.CameraOptions | null {
-    const f = this.areas.features.find((x) => x.properties!.kind === 'block' && x.properties!.block === blockId);
-    if (!f) return null;
-    const at = centerOf([f] as never);
-    return { center: at, zoom: ZOOM.bloco, pitch: 32, bearing: bearingTo(at, this.data.venue.center as [number, number]) };
+    const b = this.o.spec.blocks.find((x) => x.id === blockId);
+    if (!b) return null;
+    const t = this.layout.tier(b.tierId);
+    const mid = spanAt(b.span, 0.5);
+    const r = this.layout.front(t.id, mid) + this.layout.depth(t) * 0.5;
+    const p = polar(mid, r);
+    const at = this.geo.toLngLat(p.u, p.v);
+    const width = Math.abs(((b.span.to - b.span.from + 540) % 360) - 180) * (Math.PI / 180) * r + 6;
+    const W = this.o.container.clientWidth || window.innerWidth;
+    const mpp = width / Math.max(240, W - 32);
+    const zoom = Math.min(ZOOM.max - 0.6, Math.log2((EARTH * Math.cos((this.o.spec.latitude * Math.PI) / 180)) / (512 * mpp)));
+    return { center: at, zoom, pitch: 20, bearing: bearingTo(at, this.data.venue.center as [number, number]) };
   }
 
   // ───────────────────────────── níveis
@@ -265,6 +415,11 @@ export class CompraMap {
     const prev = this.state;
     this.state = target;
     this.applyNav();
+    if (target.level === 'bloco' && target.blockId) this.showSeats(target.blockId);
+    else if (prev.level === 'bloco') this.hideSeats();
+    if (target.level !== 'bloco' || target.sectorId !== prev.sectorId) {
+      if (target.level !== 'bloco') this.mine = [];
+    }
     if (prev.level !== target.level || prev.sectorId !== target.sectorId || prev.blockId !== target.blockId)
       this.o.emit({ type: 'levelChanged', target });
   }
@@ -296,8 +451,9 @@ export class CompraMap {
       ],
       { layers: ['compra-blocks'] }
     );
-    // o mais perto do dedo (blocos de anéis diferentes podem se sobrepor na tela inclinada)
-    return hits[0] ?? null;
+    // o setor em foco primeiro (blocos e camarotes de anéis diferentes se sobrepõem na tela)
+    const focus = this.state.level === 'estadio' ? '' : this.state.sectorId;
+    return hits.find((h) => focus && h.properties.sector === focus) ?? hits[0] ?? null;
   }
 
   /** Zoom contínuo: o nível acompanha a câmera; vale o que está no meio da parte visível. */
@@ -326,6 +482,7 @@ export class CompraMap {
   }
 
   private onTap(point: { x: number; y: number }) {
+    if (this.tapSeat(point)) return;
     const hit = this.hitAt(point);
     if (!hit) return;
     const sec = String(hit.properties.sector);
@@ -338,6 +495,7 @@ export class CompraMap {
       return;
     }
     if (hit.properties.kind === 'box') {
+      this.selectBox(String(hit.properties.box));
       this.o.emit({ type: 'boxTapped', boxId: String(hit.properties.box), sectorId: sec });
       return;
     }
@@ -353,15 +511,19 @@ export class CompraMap {
     const block = this.o.spec.blocks.find((b) => b.id === blockId);
     if (!block) return;
     if (this.state.level !== 'bloco' || this.state.blockId !== block.id) this.goTo({ level: 'bloco', sectorId: block.sectorId, blockId: block.id });
+    this.mine = ids;
+    this.paintSeats();
   }
 
   clearSelection() {
+    this.mine = [];
+    this.paintSeats();
     this.map.setGlobalStateProperty('selectedSector', '');
+    this.map.setGlobalStateProperty('selectedBox', '');
   }
   /** Camarote escolhido: o setor dele fica em destaque. */
   selectBox(boxId: string | null) {
-    const bx = boxId ? this.o.spec.boxes.find((b) => b.id === boxId) : undefined;
-    this.map.setGlobalStateProperty('selectedSector', bx?.sectorId ?? '');
+    this.map.setGlobalStateProperty('selectedBox', boxId ?? '');
   }
 
   resize() {

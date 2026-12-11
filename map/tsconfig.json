@@ -11,6 +11,6 @@
     "esModuleInterop": true,
     "resolveJsonModule": true
   },
-  "include": ["**/*.ts", "../src/services/stadium/types.ts", "../src/services/seatmap/geo.ts"],
+  "include": ["**/*.ts", "../src/services/stadium/types.ts", "../src/services/seatmap/geo.ts", "../src/services/seatmap/occupancy.ts"],
   "exclude": ["build", "dev/build"]
 }

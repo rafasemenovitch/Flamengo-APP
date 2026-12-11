@@ -612,7 +612,7 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
     } else if (level === 'bloco') {
       sheet = (
         <>
-          <SeatLegend palette={map.spec.seat.palette.map((p) => p.color)} />
+          <SeatLegend />
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
             <Text variant="bodyS" tone="secondary" style={{ flex: 1 }}>
               Toque numa cadeira livre. Numeração demonstrativa.

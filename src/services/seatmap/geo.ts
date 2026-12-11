@@ -93,6 +93,14 @@ export function saleAreas(spec: StadiumSpec, layout = new StadiumLayout(spec)) {
       properties: { kind: 'box', sector: bx.sectorId, ref: bx.label, box: bx.id, level: levelOf(bx.sectorId) },
       geometry: { type: 'Polygon', coordinates: [ring(t.id, phis, front, (p) => front(p) + bx.ring.depth)] },
     });
+    // número do camarote ("201"), no meio dele
+    const mid = spanAt(bx.span, 0.5);
+    const at = polar(mid, front(mid) + bx.ring.depth / 2);
+    features.push({
+      type: 'Feature',
+      properties: { kind: 'label', sector: bx.sectorId, ref: bx.label.replace(/\D+/g, '') || bx.label, box: bx.id, level: levelOf(bx.sectorId) },
+      geometry: { type: 'Point', coordinates: geo.toLngLat(at.u, at.v) },
+    });
   }
 
   // contorno de setor: por anel, os blocos vizinhos (vão < 2,5°) viram uma faixa só

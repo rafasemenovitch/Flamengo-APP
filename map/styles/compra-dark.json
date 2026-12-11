@@ -39,6 +39,12 @@
     "selectedSector": {
       "default": ""
     },
+    "selectedBox": {
+      "default": ""
+    },
+    "soldBoxes": {
+      "default": []
+    },
     "onSale": {
       "default": []
     },
@@ -100,6 +106,23 @@
         "type": "FeatureCollection",
         "features": []
       }
+    },
+    "compra-seats": {
+      "type": "geojson",
+      "data": {
+        "type": "FeatureCollection",
+        "features": []
+      },
+      "tolerance": 0,
+      "maxzoom": 24
+    },
+    "compra-seat-points": {
+      "type": "geojson",
+      "data": {
+        "type": "FeatureCollection",
+        "features": []
+      },
+      "maxzoom": 24
     }
   },
   "layers": [
@@ -1268,17 +1291,50 @@
       "type": "fill",
       "source": "compra",
       "filter": [
-        "match",
+        "all",
         [
-          "get",
-          "kind"
+          "match",
+          [
+            "get",
+            "kind"
+          ],
+          [
+            "block",
+            "box"
+          ],
+          true,
+          false
         ],
         [
-          "block",
-          "box"
-        ],
-        true,
-        false
+          "any",
+          [
+            "!=",
+            [
+              "get",
+              "kind"
+            ],
+            "box"
+          ],
+          [
+            "==",
+            [
+              "global-state",
+              "nav"
+            ],
+            "estadio"
+          ],
+          [
+            "==",
+            [
+              "get",
+              "sector"
+            ],
+            [
+              "global-state",
+              "focus"
+            ]
+          ]
+        ]
       ],
       "layout": {
         "fill-sort-key": [
@@ -1316,9 +1372,92 @@
                 "global-state",
                 "focus"
               ]
+            ],
+            [
+              "==",
+              [
+                "global-state",
+                "nav"
+              ],
+              "bloco"
+            ]
+          ],
+          "#24242A",
+          [
+            "all",
+            [
+              "==",
+              [
+                "get",
+                "ref"
+              ],
+              [
+                "global-state",
+                "block"
+              ]
+            ],
+            [
+              "==",
+              [
+                "get",
+                "sector"
+              ],
+              [
+                "global-state",
+                "focus"
+              ]
             ]
           ],
           "#C8102E",
+          [
+            "all",
+            [
+              "==",
+              [
+                "get",
+                "kind"
+              ],
+              "box"
+            ],
+            [
+              "==",
+              [
+                "get",
+                "box"
+              ],
+              [
+                "global-state",
+                "selectedBox"
+              ]
+            ]
+          ],
+          "#C8102E",
+          [
+            "all",
+            [
+              "==",
+              [
+                "get",
+                "kind"
+              ],
+              "box"
+            ],
+            [
+              "in",
+              [
+                "get",
+                "box"
+              ],
+              [
+                "array",
+                [
+                  "global-state",
+                  "soldBoxes"
+                ]
+              ]
+            ]
+          ],
+          "#2E2E34",
           [
             "==",
             [
@@ -1411,17 +1550,50 @@
       "type": "line",
       "source": "compra",
       "filter": [
-        "match",
+        "all",
         [
-          "get",
-          "kind"
+          "match",
+          [
+            "get",
+            "kind"
+          ],
+          [
+            "block",
+            "box"
+          ],
+          true,
+          false
         ],
         [
-          "block",
-          "box"
-        ],
-        true,
-        false
+          "any",
+          [
+            "!=",
+            [
+              "get",
+              "kind"
+            ],
+            "box"
+          ],
+          [
+            "==",
+            [
+              "global-state",
+              "nav"
+            ],
+            "estadio"
+          ],
+          [
+            "==",
+            [
+              "get",
+              "sector"
+            ],
+            [
+              "global-state",
+              "focus"
+            ]
+          ]
+        ]
       ],
       "layout": {
         "line-join": "round"
@@ -1539,6 +1711,31 @@
             "global-state",
             "focus"
           ]
+        ],
+        [
+          "!",
+          [
+            "all",
+            [
+              "==",
+              [
+                "global-state",
+                "nav"
+              ],
+              "bloco"
+            ],
+            [
+              "==",
+              [
+                "get",
+                "ref"
+              ],
+              [
+                "global-state",
+                "block"
+              ]
+            ]
+          ]
         ]
       ],
       "layout": {
@@ -1572,6 +1769,128 @@
         "text-color": "#141416",
         "text-halo-color": "#F5F5F4",
         "text-halo-width": 1.4
+      }
+    },
+    {
+      "id": "compra-seats",
+      "type": "fill",
+      "source": "compra-seats",
+      "filter": [
+        "==",
+        [
+          "global-state",
+          "nav"
+        ],
+        "bloco"
+      ],
+      "paint": {
+        "fill-color": [
+          "case",
+          [
+            "==",
+            [
+              "get",
+              "mine"
+            ],
+            1
+          ],
+          "#C8102E",
+          [
+            "!=",
+            [
+              "get",
+              "state"
+            ],
+            0
+          ],
+          "#45464E",
+          [
+            "==",
+            [
+              "get",
+              "special"
+            ],
+            "cadeirante"
+          ],
+          "#5F8FC4",
+          "#EE9AA6"
+        ]
+      }
+    },
+    {
+      "id": "compra-seats-mine",
+      "type": "line",
+      "source": "compra-seats",
+      "filter": [
+        "all",
+        [
+          "==",
+          [
+            "global-state",
+            "nav"
+          ],
+          "bloco"
+        ],
+        [
+          "==",
+          [
+            "get",
+            "mine"
+          ],
+          1
+        ]
+      ],
+      "paint": {
+        "line-color": "#0A0A0B",
+        "line-width": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          19.5,
+          1.6,
+          21,
+          2.2,
+          22.5,
+          3.2
+        ]
+      }
+    },
+    {
+      "id": "compra-seat-numbers",
+      "type": "symbol",
+      "source": "compra-seat-points",
+      "minzoom": 22.2,
+      "filter": [
+        "==",
+        [
+          "global-state",
+          "nav"
+        ],
+        "bloco"
+      ],
+      "layout": {
+        "text-field": [
+          "get",
+          "n"
+        ],
+        "text-font": [
+          "Schibsted Grotesk SemiBold"
+        ],
+        "text-size": 9,
+        "text-pitch-alignment": "map",
+        "text-rotation-alignment": "map",
+        "text-rotate": [
+          "get",
+          "rot"
+        ],
+        "text-allow-overlap": true
+      },
+      "paint": {
+        "text-color": "#FFFFFF"
       }
     },
     {

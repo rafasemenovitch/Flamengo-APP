@@ -9,7 +9,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Text, useTheme } from '@/design-system';
 import { palette } from '@/design-system/tokens/colors';
-import { SEAT_ACCESSIBLE, SEAT_TAKEN } from '@/services/seatmap/colors';
+import { SEAT_MAP } from '@/services/seatmap/colors';
 import { formatCurrency } from '@/utils/format';
 import { haptic } from '@/utils/haptics';
 
@@ -158,21 +158,16 @@ export function QuantityStepper({ value, max = 4, onChange, bare }: { value: num
  * Legenda do nível bloco: amostras das cadeiras, numa linha, sem moldura. "Livre" mostra as cores
  * reais do estádio (paleta da especificação).
  */
-export function SeatLegend({ palette }: { palette: string[] }) {
-  const { colors } = useTheme();
-  const free = palette.slice(0, 2);
+/** Legenda das cadeiras no mapa de compra: as mesmas cores do mapa, no tema atual. */
+export function SeatLegend() {
+  const { colors, scheme } = useTheme();
+  const c = SEAT_MAP[scheme === 'dark' ? 'dark' : 'light'];
+  const sw = (key: string, color: string) => <View key={key} style={{ width: 12, height: 12, borderRadius: 3, backgroundColor: color }} />;
   const items: [string, ReactNode][] = [
-    [
-      'Livre',
-      <View key="l" style={{ flexDirection: 'row', borderRadius: 3, overflow: 'hidden' }}>
-        {free.map((c) => (
-          <View key={c} style={{ width: 12 / free.length, height: 12, backgroundColor: c }} />
-        ))}
-      </View>,
-    ],
-    ['Ocupada', <View key="o" style={{ width: 12, height: 12, borderRadius: 3, backgroundColor: SEAT_TAKEN }} />],
-    ['Sua escolha', <View key="s" style={{ width: 12, height: 12, borderRadius: 3, backgroundColor: colors.accent }} />],
-    ['Cadeirante', <View key="c" style={{ width: 12, height: 12, borderRadius: 3, backgroundColor: SEAT_ACCESSIBLE, borderWidth: 1, borderColor: colors.lineHairline }} />],
+    ['Livre', sw('l', c.free)],
+    ['Ocupada', sw('o', c.taken)],
+    ['Sua escolha', sw('s', colors.accent)],
+    ['Cadeirante', sw('c', c.accessible)],
   ];
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 6 }}>

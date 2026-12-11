@@ -26,7 +26,9 @@ export function createCompraBridge(opts: { container: HTMLElement; fontSrc: (fil
       case 'setSectorStates':
         return cm.setSectorStates(msg.states);
       case 'setOccupancy':
-        return cm.setSectorStates(msg.sectorStates);
+        return cm.setOccupancy(msg.occupancy, msg.sectorStates);
+      case 'setQuantity':
+        return cm.setQuantity(msg.quantity);
       case 'setInsets':
         return cm.setInsets(msg.top, msg.bottom);
       case 'setReducedMotion':
@@ -61,6 +63,7 @@ export function createCompraBridge(opts: { container: HTMLElement; fontSrc: (fil
           init,
           theme: msg.theme === 'claro' ? 'light' : 'dark',
           sectorStates: msg.sectorStates,
+          occupancy: msg.occupancy,
           reducedMotion: msg.reducedMotion,
           emit: (m) => {
             emit(m);

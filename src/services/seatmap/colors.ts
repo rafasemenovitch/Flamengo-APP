@@ -8,3 +8,13 @@ export const SEAT_TAKEN = '#5A5A5F';
 export const SEAT_RESERVED = '#9C9CA2';
 /** Vaga de cadeirante (plataforma). */
 export const SEAT_ACCESSIBLE = '#EDEFF2';
+
+/**
+ * Cadeiras no mapa de compra (mapa do estádio), por tema: as mesmas na legenda do app e no estilo
+ * do mapa (map/tools/build-styles.ts lê daqui). Livre num vermelho médio (mais forte que o das
+ * áreas), ocupada cinza, cadeirante azul; "sua escolha" é o vermelho do app.
+ */
+export const SEAT_MAP = {
+  light: { free: '#EC8E9B', taken: '#C9CACF', accessible: '#3F6FA0' },
+  dark: { free: '#EE9AA6', taken: '#45464E', accessible: '#5F8FC4' },
+} as const;

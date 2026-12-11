@@ -49,7 +49,7 @@ describe('áreas de venda', () => {
 
   it('um polígono e um número por bloco, um por camarote', () => {
     expect(kinds('block')).toHaveLength(spec.blocks.length);
-    expect(kinds('label')).toHaveLength(spec.blocks.length);
+    expect(kinds('label')).toHaveLength(spec.blocks.length + spec.boxes.length);
     expect(kinds('box')).toHaveLength(spec.boxes.length);
   });
 
@@ -66,4 +66,17 @@ describe('áreas de venda', () => {
       expect(Math.hypot(u, v)).toBeLessThan(200);
     }
   });
+});
+
+describe('estilo do mapa de compra', () => {
+  for (const theme of ['light', 'dark']) {
+    const style = read(`map/styles/compra-${theme}.json`);
+    it(`${theme}: só o necessário para comprar (sem banheiros, comida, estações, rota, você no mapa)`, () => {
+      const ids: string[] = style.layers.map((l: { id: string }) => l.id);
+      expect(ids.some((id) => id.startsWith('poi-'))).toBe(false);
+      for (const id of ['transit-labels', 'route-line', 'user-dot']) expect(ids).not.toContain(id);
+      expect(Object.keys(style.sources).sort()).toEqual(['compra', 'compra-labels', 'compra-seat-points', 'compra-seats', 'gates', 'openmaptiles', 'stadium']);
+      expect(ids).toEqual(expect.arrayContaining(['compra-blocks', 'compra-sector-lines', 'compra-seats', 'compra-area-labels', 'gate-labels']));
+    });
+  }
 });
