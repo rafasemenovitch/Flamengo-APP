@@ -83,7 +83,7 @@ export type ToScene =
   | { type: 'setQuantity'; quantity: number }
   | { type: 'selectSeats'; seatIds: string[] }
   | { type: 'clearSelection' }
-  | { type: 'openSeatView'; seatId?: string; boxId?: string }
+  | { type: 'openSeatView'; seatId?: string; boxId?: string; /** false: direto na cadeira, sem voo. */ animate?: boolean }
   /** Foto do ponto de vista (cadeira ou camarote); volta em `viewCaptured`. */
   | { type: 'captureView'; seatId?: string; boxId?: string; requestId: string }
   | { type: 'selectBox'; boxId: string | null }

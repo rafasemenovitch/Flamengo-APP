@@ -70,6 +70,22 @@ export function saleAreas(spec: StadiumSpec, layout = new StadiumLayout(spec)) {
     const phis = sampleSpan(b.span);
     const front = (p: number) => layout.front(t.id, p);
     const back = (p: number) => layout.front(t.id, p) + layout.depth(t);
+    // degraus para o mapa em 3D: o bloco em faixas da frente para o fundo, cada uma na altura
+    // real da sua última fileira (como a arquibancada em degraus do mapa do estádio)
+    const STEPS = 6;
+    for (let k = 0; k < STEPS; k++) {
+      const f0 = k / STEPS,
+        f1 = (k + 1) / STEPS;
+      const top = layout.rowHeight(t, Math.max(0, Math.round(t.rows * f1) - 1)) + 0.5;
+      features.push({
+        type: 'Feature',
+        properties: { kind: 'step', sector: b.sectorId, block: b.id, ref: b.label, level: levelOf(b.sectorId), base: 0, top: Math.round(top * 10) / 10 },
+        geometry: {
+          type: 'Polygon',
+          coordinates: [ring(t.id, phis, (p) => front(p) + layout.depth(t) * f0, (p) => front(p) + layout.depth(t) * f1)],
+        },
+      });
+    }
     features.push({
       type: 'Feature',
       properties: { kind: 'block', sector: b.sectorId, ref: b.label, block: b.id, tier: t.id, level: levelOf(b.sectorId) },
@@ -90,7 +106,7 @@ export function saleAreas(spec: StadiumSpec, layout = new StadiumLayout(spec)) {
     const front = (p: number) => layout.front(t.id, p) + bx.ring.offset;
     features.push({
       type: 'Feature',
-      properties: { kind: 'box', sector: bx.sectorId, ref: bx.label, box: bx.id, level: levelOf(bx.sectorId) },
+      properties: { kind: 'box', sector: bx.sectorId, ref: bx.label, box: bx.id, level: levelOf(bx.sectorId), base: bx.floor, top: bx.floor + bx.height },
       geometry: { type: 'Polygon', coordinates: [ring(t.id, phis, front, (p) => front(p) + bx.ring.depth)] },
     });
     // número do camarote ("201"), no meio dele

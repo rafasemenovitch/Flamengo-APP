@@ -86,8 +86,8 @@ function handle(msg: ToScene) {
     case 'selectBox':
       return controller.selectBox(msg.boxId);
     case 'openSeatView':
-      if (msg.seatId) controller.openSeatView('seat', msg.seatId);
-      else if (msg.boxId) controller.openSeatView('box', msg.boxId);
+      if (msg.seatId) controller.openSeatView('seat', msg.seatId, msg.animate ?? true);
+      else if (msg.boxId) controller.openSeatView('box', msg.boxId, msg.animate ?? true);
       return;
     case 'closeSeatView':
       return controller.closeSeatView();

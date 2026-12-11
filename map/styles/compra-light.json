@@ -57,6 +57,12 @@
     "blockNumbers": {
       "default": false
     },
+    "flat": {
+      "default": false
+    },
+    "height": {
+      "default": 1
+    },
     "seatView": {
       "default": false
     }
@@ -1257,7 +1263,7 @@
       }
     },
     {
-      "id": "compra-rim",
+      "id": "compra-structure",
       "type": "fill-extrusion",
       "source": "stadium",
       "filter": [
@@ -1268,23 +1274,319 @@
         ],
         [
           "concourse",
-          "ramp"
+          "ramp",
+          "pillar",
+          "ring-beam"
         ],
         true,
         false
       ],
       "paint": {
-        "fill-extrusion-color": "#DCDBD7",
-        "fill-extrusion-base": 0,
-        "fill-extrusion-height": [
+        "fill-extrusion-color": [
           "match",
           [
             "get",
             "kind"
           ],
           "ramp",
-          1,
-          3
+          "#D3D1CB",
+          "concourse",
+          "#DCDBD7",
+          "#E4E3DF"
+        ],
+        "fill-extrusion-base": [
+          "*",
+          [
+            "global-state",
+            "height"
+          ],
+          [
+            "match",
+            [
+              "get",
+              "kind"
+            ],
+            "ring-beam",
+            [
+              "get",
+              "base"
+            ],
+            0
+          ]
+        ],
+        "fill-extrusion-height": [
+          "*",
+          [
+            "global-state",
+            "height"
+          ],
+          [
+            "match",
+            [
+              "get",
+              "kind"
+            ],
+            "ramp",
+            1.5,
+            "concourse",
+            9,
+            [
+              "get",
+              "top"
+            ]
+          ]
+        ],
+        "fill-extrusion-vertical-gradient": true
+      }
+    },
+    {
+      "id": "compra-steps",
+      "type": "fill-extrusion",
+      "source": "compra",
+      "filter": [
+        "all",
+        [
+          "match",
+          [
+            "get",
+            "kind"
+          ],
+          [
+            "step",
+            "box"
+          ],
+          true,
+          false
+        ],
+        [
+          "!",
+          [
+            "boolean",
+            [
+              "global-state",
+              "flat"
+            ]
+          ]
+        ]
+      ],
+      "paint": {
+        "fill-extrusion-color": [
+          "case",
+          [
+            "all",
+            [
+              "==",
+              [
+                "get",
+                "ref"
+              ],
+              [
+                "global-state",
+                "block"
+              ]
+            ],
+            [
+              "==",
+              [
+                "get",
+                "sector"
+              ],
+              [
+                "global-state",
+                "focus"
+              ]
+            ],
+            [
+              "==",
+              [
+                "global-state",
+                "nav"
+              ],
+              "bloco"
+            ]
+          ],
+          "#F3EFEC",
+          [
+            "all",
+            [
+              "==",
+              [
+                "get",
+                "ref"
+              ],
+              [
+                "global-state",
+                "block"
+              ]
+            ],
+            [
+              "==",
+              [
+                "get",
+                "sector"
+              ],
+              [
+                "global-state",
+                "focus"
+              ]
+            ]
+          ],
+          "#C8102E",
+          [
+            "all",
+            [
+              "==",
+              [
+                "get",
+                "kind"
+              ],
+              "box"
+            ],
+            [
+              "==",
+              [
+                "get",
+                "box"
+              ],
+              [
+                "global-state",
+                "selectedBox"
+              ]
+            ]
+          ],
+          "#C8102E",
+          [
+            "all",
+            [
+              "==",
+              [
+                "get",
+                "kind"
+              ],
+              "box"
+            ],
+            [
+              "in",
+              [
+                "get",
+                "box"
+              ],
+              [
+                "array",
+                [
+                  "global-state",
+                  "soldBoxes"
+                ]
+              ]
+            ]
+          ],
+          "#B4B5BB",
+          [
+            "==",
+            [
+              "get",
+              "sector"
+            ],
+            [
+              "global-state",
+              "selectedSector"
+            ]
+          ],
+          "#C8102E",
+          [
+            "in",
+            [
+              "get",
+              "sector"
+            ],
+            [
+              "array",
+              [
+                "global-state",
+                "soldOut"
+              ]
+            ]
+          ],
+          "#B4B5BB",
+          [
+            "in",
+            [
+              "get",
+              "sector"
+            ],
+            [
+              "array",
+              [
+                "global-state",
+                "onSale"
+              ]
+            ]
+          ],
+          [
+            "case",
+            [
+              "any",
+              [
+                "==",
+                [
+                  "global-state",
+                  "nav"
+                ],
+                "estadio"
+              ],
+              [
+                "==",
+                [
+                  "get",
+                  "sector"
+                ],
+                [
+                  "global-state",
+                  "focus"
+                ]
+              ]
+            ],
+            "#F2B4BC",
+            "#F4D3D7"
+          ],
+          [
+            "in",
+            [
+              "get",
+              "sector"
+            ],
+            [
+              "array",
+              [
+                "global-state",
+                "visitor"
+              ]
+            ]
+          ],
+          "#C6C8CE",
+          "#D8D9DD"
+        ],
+        "fill-extrusion-base": [
+          "*",
+          [
+            "global-state",
+            "height"
+          ],
+          [
+            "get",
+            "base"
+          ]
+        ],
+        "fill-extrusion-height": [
+          "*",
+          [
+            "global-state",
+            "height"
+          ],
+          [
+            "get",
+            "top"
+          ]
         ],
         "fill-extrusion-vertical-gradient": true
       }
@@ -1336,6 +1638,13 @@
               "global-state",
               "focus"
             ]
+          ]
+        ],
+        [
+          "boolean",
+          [
+            "global-state",
+            "flat"
           ]
         ]
       ],
@@ -1596,6 +1905,13 @@
               "focus"
             ]
           ]
+        ],
+        [
+          "boolean",
+          [
+            "global-state",
+            "flat"
+          ]
         ]
       ],
       "layout": {
@@ -1652,12 +1968,22 @@
       "type": "line",
       "source": "compra",
       "filter": [
-        "==",
+        "all",
         [
-          "get",
-          "kind"
+          "==",
+          [
+            "get",
+            "kind"
+          ],
+          "sector"
         ],
-        "sector"
+        [
+          "boolean",
+          [
+            "global-state",
+            "flat"
+          ]
+        ]
       ],
       "layout": {
         "line-join": "round"

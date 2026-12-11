@@ -170,6 +170,10 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
       }
       case 'viewMarks':
         return setLiveMarks(m.items);
+      case 'seatViewOpened':
+        // um quadro depois: a câmera já está no olho do torcedor
+        requestAnimationFrame(() => setViewShown(true));
+        return;
       case 'error':
         // sem 3D: as fotos não vêm e "Ver a vista" some; a compra continua
         ready3d.current = false;
@@ -179,8 +183,11 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
         return setWant3d(false);
     }
   };
+  /** A vista aparece direto na cadeira: a cena 3D só fica visível depois de já estar lá. */
+  const [viewShown, setViewShown] = useState(false);
   const openView = (target: { seatId?: string; boxId?: string }, back: Mode) => {
-    send3d({ type: 'openSeatView', ...target });
+    setViewShown(false);
+    send3d({ type: 'openSeatView', ...target, animate: false });
     setLiveMarks([]);
     setMode({ kind: 'view', back, seatId: target.seatId });
   };
@@ -716,7 +723,7 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
       {want3d ? (
         <View
           pointerEvents={mode.kind === 'view' ? 'auto' : 'none'}
-          style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, opacity: mode.kind === 'view' ? 1 : 0 }}
+          style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, opacity: mode.kind === 'view' && viewShown ? 1 : 0 }}
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
         >

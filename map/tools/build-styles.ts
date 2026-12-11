@@ -767,6 +767,13 @@ const COMPRA_STATE = {
   visitor: { default: [] as string[] },
   /** Números dos blocos do setor em foco (só onde o lugar é marcado; no setor livre não importam). */
   blockNumbers: { default: false },
+  /**
+   * Visão plana (setor de lugar marcado ou camarotes): blocos, contornos e cadeiras de cima, sem
+   * degraus. Fora dela, o estádio em 3D.
+   */
+  flat: { default: false },
+  /** Altura das extrusões (1 = 3D inteiro; anima até 0 ao entrar na visão plana). */
+  height: { default: 1 },
   /** Os rótulos de portão leem isto (sempre falso na compra). */
   seatView: { default: false },
 };
@@ -778,6 +785,8 @@ const inState = (key: string) => ['in', SECTOR, ['array', ['global-state', key]]
  * só aparecem os do setor em foco (o toque não cai no camarote do andar de cima).
  */
 const ONE_BOX_LEVEL = ['any', ['!=', KIND, 'box'], ['==', NAV, 'estadio'], ['==', SECTOR, ['global-state', 'focus']]];
+const FLAT = ['boolean', ['global-state', 'flat']];
+const H = ['global-state', 'height'];
 
 function compraLayers(t: (typeof T)[Theme], c: (typeof SALE)[Theme]) {
   const modo = stadiumLayers(t);
@@ -811,15 +820,28 @@ function compraLayers(t: (typeof T)[Theme], c: (typeof SALE)[Theme]) {
     keep('stadium-pitch-stripes'),
     keep('stadium-pitch-lines'),
     {
-      // borda do prédio: um anel baixo, só para o estádio ter volume quando a câmera inclina
-      id: 'compra-rim',
+      // estrutura do estádio (a mesma do Modo Maracanã): fachada, rampas, pilares e viga do anel
+      id: 'compra-structure',
       type: 'fill-extrusion',
       source: 'stadium',
-      filter: ['match', KIND, ['concourse', 'ramp'], true, false],
+      filter: ['match', KIND, ['concourse', 'ramp', 'pillar', 'ring-beam'], true, false],
       paint: {
-        'fill-extrusion-color': c.rim,
-        'fill-extrusion-base': 0,
-        'fill-extrusion-height': ['match', KIND, 'ramp', 1, 3],
+        'fill-extrusion-color': ['match', KIND, 'ramp', t.ramp, 'concourse', t.facade, t.pillar],
+        'fill-extrusion-base': ['*', H, ['match', KIND, 'ring-beam', ['get', 'base'], 0]],
+        'fill-extrusion-height': ['*', H, ['match', KIND, 'ramp', 1.5, 'concourse', FACADE_TOP, ['get', 'top']]],
+        'fill-extrusion-vertical-gradient': true,
+      },
+    },
+    {
+      // arquibancada em degraus (da especificação), na cor de venda de cada setor
+      id: 'compra-steps',
+      type: 'fill-extrusion',
+      source: 'compra',
+      filter: ['all', ['match', KIND, ['step', 'box'], true, false], ['!', FLAT]],
+      paint: {
+        'fill-extrusion-color': saleColor,
+        'fill-extrusion-base': ['*', H, ['get', 'base']],
+        'fill-extrusion-height': ['*', H, ['get', 'top']],
         'fill-extrusion-vertical-gradient': true,
       },
     },
@@ -829,7 +851,7 @@ function compraLayers(t: (typeof T)[Theme], c: (typeof SALE)[Theme]) {
       id: 'compra-blocks',
       type: 'fill',
       source: 'compra',
-      filter: ['all', ['match', KIND, ['block', 'box'], true, false], ONE_BOX_LEVEL],
+      filter: ['all', ['match', KIND, ['block', 'box'], true, false], ONE_BOX_LEVEL, FLAT],
       layout: { 'fill-sort-key': ['to-number', ['get', 'level'], 1] },
       paint: { 'fill-color': saleColor },
     },
@@ -837,7 +859,7 @@ function compraLayers(t: (typeof T)[Theme], c: (typeof SALE)[Theme]) {
       id: 'compra-block-lines',
       type: 'line',
       source: 'compra',
-      filter: ['all', ['match', KIND, ['block', 'box'], true, false], ONE_BOX_LEVEL],
+      filter: ['all', ['match', KIND, ['block', 'box'], true, false], ONE_BOX_LEVEL, FLAT],
       layout: { 'line-join': 'round' },
       paint: {
         'line-color': c.line,
@@ -850,7 +872,7 @@ function compraLayers(t: (typeof T)[Theme], c: (typeof SALE)[Theme]) {
       id: 'compra-sector-lines',
       type: 'line',
       source: 'compra',
-      filter: ['==', KIND, 'sector'],
+      filter: ['all', ['==', KIND, 'sector'], FLAT],
       layout: { 'line-join': 'round' },
       paint: {
         'line-color': c.line,

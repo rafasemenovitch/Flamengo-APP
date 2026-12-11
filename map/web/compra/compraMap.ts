@@ -3,9 +3,11 @@
  * de serviço, com as áreas de venda por cima. Fala o protocolo do mapa de compra
  * (seatmap/web/protocol.ts), o mesmo que a tela de compra já usa.
  *
- * - Abre de cima, centralizado, com o eixo maior do campo na vertical da tela; voltar ao estádio
- *   cai sempre no mesmo enquadramento.
+ * - Abre com o estádio em 3D (arquibancada em degraus, como no Modo Maracanã), centralizado, com o
+ *   eixo maior do campo na vertical da tela; voltar ao estádio cai sempre no mesmo enquadramento.
  * - Um dedo arrasta; dois dedos aproximam, inclinam e giram (gestos do MapLibre).
+ * - Setor de lugar marcado (ou camarotes): a câmera vai para cima, a arquibancada achata e aparecem
+ *   blocos, contornos e cadeiras; giro e inclinação ficam travados até voltar pela seta.
  * - Toque: setor (voa até ele, de frente para o campo), depois bloco (aproxima mais).
  * - Zoom contínuo: o nível acompanha a câmera; o setor e o bloco no meio da parte visível da tela
  *   viram os atuais, sem voo.
@@ -34,6 +36,9 @@ const ZOOM = { setorIn: 17.05, setorOut: 16.8, blocoIn: 19.6, blocoOut: 19.3, se
 const SEAT_RADIUS = 22;
 const EARTH = 40_075_016.686;
 const ease = (t: number) => 1 - (1 - t) ** 3;
+/** Inclinação da visão do estádio em 3D. */
+const HOME_PITCH = 38;
+const FLAT_MS = 520;
 
 function bearingTo(a: [number, number], b: [number, number]) {
   const k = Math.cos((a[1] * Math.PI) / 180);
@@ -67,6 +72,10 @@ export class CompraMap {
   private lastTrack = 0;
   private reduced: boolean;
   private readonly layout: StadiumLayout;
+  /** Visão plana ligada (e a animação da altura). */
+  private flatMode = false;
+  private heightNow = 1;
+  private anim = 0;
   private readonly geo: ReturnType<typeof geoFrame>;
   private av: Availability;
   private quantity = 1;
@@ -119,6 +128,11 @@ export class CompraMap {
     this.map.on('moveend', () => {
       if (this.userMove) this.track();
       this.userMove = false;
+      // entrou num setor de lugar marcado pela pinça: a câmera termina de cima, de frente para o campo
+      if (this.flatMode && this.map.getPitch() > 1) {
+        const at = this.map.getCenter();
+        this.map.easeTo({ pitch: 0, bearing: bearingTo([at.lng, at.lat], this.data.venue.center as [number, number]), duration: this.reduced ? 0 : 450 });
+      }
     });
     this.map.on('error', (e) => {
       if ((e as { sourceId?: string }).sourceId === 'openmaptiles' || /openfreemap|tiles/i.test(String(e.error?.message))) return;
@@ -372,12 +386,13 @@ export class CompraMap {
         along = (u1 - u0) * 1.12;
       const mpp = Math.max(across / Math.max(200, W - 24), along / Math.max(200, H - 24));
       const lat = this.o.spec.latitude;
-      const zoom = Math.log2((40_075_016.686 * Math.cos((lat * Math.PI) / 180)) / (512 * mpp));
+      // com a inclinação, um pouco mais perto (o estádio "deita" na vertical da tela)
+      const zoom = Math.log2((40_075_016.686 * Math.cos((lat * Math.PI) / 180)) / (512 * mpp)) + 0.12;
       const center = geo.toLngLat((u0 + u1) / 2, (v0 + v1) / 2);
       this.homeCam = {
         center,
         zoom,
-        pitch: 0,
+        pitch: HOME_PITCH,
         bearing: this.o.spec.bearing,
         padding: { top: this.insets.top, bottom: this.insets.bottom, left: 0, right: 0 },
       };
@@ -393,8 +408,22 @@ export class CompraMap {
     if (!use.length) return null;
     const at = centerOf(use as never);
     const c = this.data.venue.center as [number, number];
-    // camarotes têm 2 a 3 m de largura: a câmera chega bem mais perto, quase de cima
-    if (!shapes.length) return { center: at, zoom: 20.7, pitch: 20, bearing: bearingTo(at, c) };
+    // camarotes têm 2 a 3 m de largura: a câmera chega bem mais perto, de cima
+    if (!shapes.length) return { center: at, zoom: 20.7, pitch: 0, bearing: bearingTo(at, c) };
+    // lugar marcado: de cima, o setor inteiro na tela, de frente para o campo (setor embaixo)
+    if (this.sector(sectorId)?.seatingRule === 'assentoMarcado') {
+      // centro no número do bloco do meio (o centro de um arco cai dentro do campo)
+      const pts = this.areas.features
+        .filter((f) => f.properties!.kind === 'label' && f.properties!.sector === sectorId)
+        .map((f) => (f.geometry as import('geojson').Point).coordinates as [number, number]);
+      const mean: [number, number] = pts.length ? [pts.reduce((a, q) => a + q[0], 0) / pts.length, pts.reduce((a, q) => a + q[1], 0) / pts.length] : at;
+      const mid = pts.length ? pts.reduce((a, q) => (Math.hypot(q[0] - mean[0], q[1] - mean[1]) < Math.hypot(a[0] - mean[0], a[1] - mean[1]) ? q : a)) : at;
+      const bearing = bearingTo(mid, c);
+      const b = new maplibregl.LngLatBounds(mid, mid);
+      for (const f of use) for (const q of (f.geometry as import('geojson').Polygon).coordinates[0]!) b.extend(q as [number, number]);
+      const fit = this.map.cameraForBounds(b, { bearing, padding: { top: 16, bottom: 16, left: 12, right: 12 } });
+      return { center: mid, zoom: Math.min(ZOOM.blocoIn - 0.2, (fit?.zoom as number | undefined) ?? ZOOM.setor + 0.6), pitch: 0, bearing };
+    }
     return { center: [at[0] * 0.78 + c[0] * 0.22, at[1] * 0.78 + c[1] * 0.22], zoom: ZOOM.setor, pitch: 42, bearing: bearingTo(at, c) };
   }
   /** O bloco inteiro na largura da tela, de frente para o campo, quase de cima (cadeiras legíveis). */
@@ -410,7 +439,50 @@ export class CompraMap {
     const W = this.o.container.clientWidth || window.innerWidth;
     const mpp = width / Math.max(240, W - 32);
     const zoom = Math.min(ZOOM.max - 0.6, Math.log2((EARTH * Math.cos((this.o.spec.latitude * Math.PI) / 180)) / (512 * mpp)));
-    return { center: at, zoom, pitch: 20, bearing: bearingTo(at, this.data.venue.center as [number, number]) };
+    return { center: at, zoom, pitch: 0, bearing: bearingTo(at, this.data.venue.center as [number, number]) };
+  }
+
+  // ───────────────────────────── 3D × plano
+  /** Plano só onde se escolhe o lugar exato: setor de lugar marcado e camarotes. */
+  private needsFlat(t: NavTarget) {
+    if (t.level === 'estadio') return false;
+    const sec = this.sector(t.sectorId);
+    return !!sec && (sec.seatingRule === 'assentoMarcado' || sec.kind === 'camarote');
+  }
+
+  /** Achata (ou levanta) a arquibancada com uma animação curta e trava (ou solta) giro e inclinação. */
+  private setFlat(on: boolean, animate = true) {
+    if (on === this.flatMode) return;
+    this.flatMode = on;
+    cancelAnimationFrame(this.anim);
+    const m = this.map;
+    if (on) {
+      m.dragRotate.disable();
+      m.touchZoomRotate.disableRotation();
+      m.touchPitch.disable();
+    } else {
+      m.dragRotate.enable();
+      m.touchZoomRotate.enableRotation();
+      m.touchPitch.enable();
+      m.setGlobalStateProperty('flat', false);
+    }
+    const from = this.heightNow,
+      to = on ? 0 : 1;
+    const finish = () => {
+      this.heightNow = to;
+      m.setGlobalStateProperty('height', to);
+      if (on) m.setGlobalStateProperty('flat', true);
+    };
+    if (!animate || this.reduced) return finish();
+    const t0 = performance.now();
+    const step = (now: number) => {
+      const k = Math.min(1, (now - t0) / FLAT_MS);
+      this.heightNow = from + (to - from) * ease(k);
+      m.setGlobalStateProperty('height', this.heightNow);
+      if (k < 1) this.anim = requestAnimationFrame(step);
+      else finish();
+    };
+    this.anim = requestAnimationFrame(step);
   }
 
   // ───────────────────────────── níveis
@@ -418,6 +490,7 @@ export class CompraMap {
     const prev = this.state;
     this.state = target;
     this.applyNav();
+    this.setFlat(this.needsFlat(target));
     if (target.level === 'bloco' && target.blockId) this.showSeats(target.blockId);
     else if (prev.level === 'bloco') this.hideSeats();
     if (target.level !== 'bloco' || target.sectorId !== prev.sectorId) {
@@ -452,7 +525,7 @@ export class CompraMap {
         [point.x - pad, point.y - pad],
         [point.x + pad, point.y + pad],
       ],
-      { layers: ['compra-blocks'] }
+      { layers: [this.flatMode ? 'compra-blocks' : 'compra-steps'] }
     );
     // o setor em foco primeiro (blocos e camarotes de anéis diferentes se sobrepõem na tela)
     const focus = this.state.level === 'estadio' ? '' : this.state.sectorId;
@@ -466,7 +539,7 @@ export class CompraMap {
     const p = this.map.project(this.map.getCenter());
     const hit = this.hitAt(p, 4);
     const sec = hit ? String(hit.properties.sector) : '';
-    const kind = hit ? String(hit.properties.kind) : '';
+    const kind = hit ? (String(hit.properties.kind) === 'step' ? 'block' : String(hit.properties.kind)) : '';
     const marked = (id: string) => this.sector(id)?.seatingRule === 'assentoMarcado';
     if (s.level === 'estadio') {
       if (z >= ZOOM.setorIn && sec && this.sellable(sec)) this.setState({ level: 'setor', sectorId: sec });

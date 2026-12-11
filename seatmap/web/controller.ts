@@ -435,8 +435,11 @@ export class SeatMapController {
     return this.stage.captureView(v.eye, v.target);
   }
 
-  /** Vista do lugar em tela cheia, em 3D: a câmera vai ao olho do torcedor e dá para olhar em volta. */
-  openSeatView(kind: 'seat' | 'box', id: string) {
+  /**
+   * Vista do lugar em tela cheia, em 3D: a câmera vai ao olho do torcedor e dá para olhar em volta.
+   * `animate` false: aparece direto na cadeira (sem o voo a partir de onde a câmera estava).
+   */
+  openSeatView(kind: 'seat' | 'box', id: string, animate = true) {
     const v = kind === 'seat' ? this.seatEye(id) : this.stage.parts?.structure.boxEye(id);
     if (!v) return;
     const back = { ...this.currentPose(), fov: this.stage.camera.fov };
@@ -470,7 +473,14 @@ export class SeatMapController {
       this.settle();
     };
     this.stage.setNear(0.25);
-    if (this.o.reducedMotion) this.fadeTo(pose, done);
+    if (!animate) {
+      this.stage.camera.fov = SEAT_FOV;
+      this.stage.camera.updateProjectionMatrix();
+      this.stage.camera.position.copy(pose.position);
+      this.stage.camera.lookAt(pose.target);
+      done();
+      this.stage.renderNow();
+    } else if (this.o.reducedMotion) this.fadeTo(pose, done);
     else this.flyTo(pose, done);
     this.o.emit({ type: 'seatViewOpened', kind, id });
   }
