@@ -20,9 +20,11 @@ import type { Hold, MatchSeatMap } from '@/services/seatmap/SeatMapService';
 import { formatCurrency, formatMatchDate } from '@/utils/format';
 import { haptic } from '@/utils/haptics';
 
-import type { FromScene, NavTarget } from '../../../seatmap/web/protocol';
+import compraDark from '../../../map/styles/compra-dark.json';
+import compraLight from '../../../map/styles/compra-light.json';
+import type { CompraMapInit, FromScene, NavTarget } from '../../../seatmap/web/protocol';
 import { BoxCard, HoldSummary, PurchaseDone, SeatTicketCard, type SeatCardData } from './components/cards';
-import { ExtraToggle, QuantityStepper, SceneLabels, SceneTag, SeatLegend, SectorRail, Sheet, type RailItem } from './components/parts';
+import { ExtraToggle, QuantityStepper, SceneTag, SeatLegend, SectorRail, Sheet, type RailItem } from './components/parts';
 import { SeatList } from './components/SeatList';
 import { SeatMapView, type SeatMapHandle } from './SeatMapView';
 import { useSeatMapDemo } from './useSeatMapDemo';
@@ -49,7 +51,9 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
   const [purchases, setPurchases] = useState(0);
   const data = useAsync(async () => {
     const [match, map] = await Promise.all([services.matches.getMatch(matchId), services.seatmap.getMatchSeatMap(matchId)]);
-    return { match, map };
+    // o mapa de compra é o do Modo Maracanã: mesmos dados do estádio
+    const venue = await services.venueMap.getStadiumData(match.venue.id);
+    return { match, map, venue };
   }, [matchId, demoKey, purchases]);
   const face = useAsync(() => services.profile.getFaceEnrollment(), [purchases]);
 
@@ -71,8 +75,6 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
   const [notice, setNotice] = useState<string | null>(null);
   const [tag, setTag] = useState<{ x: number; y: number; title: string; detail?: string } | null>(null);
   const [listOpen, setListOpen] = useState(false);
-  /** Posições dos nomes que a cena manda (câmera parada). */
-  const [labelPts, setLabelPts] = useState<Extract<FromScene, { type: 'labels' }>['items']>([]);
   /** Foto da vista do setor livre: só depois que a câmera para (no zoom contínuo o setor muda muito). */
   const viewTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const captures = useRef(new Map<string, (url: string | null) => void>());
@@ -100,6 +102,7 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
         spec: map.spec,
         theme: scheme === 'dark' ? 'escuro' : 'claro',
         surroundings: map.surroundings,
+        map: compraInit(map, data.data.venue),
         quality: demo.quality === 'auto' ? undefined : demo.quality,
         matchDate: data.data.match.kickoff,
         sectorStates: map.sectorStates,
@@ -205,7 +208,7 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
         }
         return;
       case 'labels':
-        return setLabelPts(m.items);
+        return;
       case 'sectorTapped':
         haptic.select();
         if (!m.available) {
@@ -461,42 +464,6 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
   const level = nav.level;
   const sec = sector(nav.sectorId);
 
-  // nomes sobre a cena: no estádio, um por área (Norte, Leste Inferior, Visitante...), no centro
-  // dos setores dela; num setor, o número de cada bloco
-  const sceneLabels = (() => {
-    if (!map || mode.kind !== 'browse' || !ready) return [];
-    const visible = (y: number) => y > topBar + 14 && y < height - sheetH - 14;
-    if (level === 'setor')
-      // números dos blocos só onde o lugar é marcado (no setor livre o bloco não importa)
-      return labelPts
-        .filter(() => sec?.seatingRule === 'assentoMarcado')
-        .filter((p) => p.kind === 'block' && visible(p.y))
-        .map((p) => ({ key: p.id, kind: 'block' as const, x: p.x, y: p.y, text: map.spec.blocks.find((b) => b.id === p.id)?.label ?? '' }));
-    const visitor = new Set(map.visitorSectors);
-    const groups = new Map<string, { x: number; y: number; n: number }>();
-    for (const p of labelPts) {
-      if (p.kind !== 'sector') continue;
-      const s = sector(p.id);
-      if (!s) continue;
-      // camarotes ficam sem nome no estádio (são pequenos e se chega a eles pelo trilho)
-      const name = visitor.has(s.id) ? 'Visitante' : map.sectorStates[s.id] === 1 || s.kind === 'camarote' ? null : s.ticketName;
-      if (!name) continue;
-      const g = groups.get(name) ?? { x: 0, y: 0, n: 0 };
-      g.x += p.x;
-      g.y += p.y;
-      g.n += 1;
-      groups.set(name, g);
-    }
-    // áreas maiores primeiro; um nome que encostaria noutro já posto fica de fora
-    const placed: { key: string; kind: 'sector'; text: string; x: number; y: number }[] = [];
-    for (const [text, g] of [...groups].sort((a, b) => b[1].n - a[1].n)) {
-      const it = { key: text, kind: 'sector' as const, text, x: g.x / g.n, y: g.y / g.n };
-      if (!visible(it.y)) continue;
-      if (placed.some((q) => Math.abs(q.y - it.y) < 22 && Math.abs(q.x - it.x) < (q.text.length + it.text.length) * 3.6)) continue;
-      placed.push(it);
-    }
-    return placed;
-  })();
   let sheet: React.ReactNode = null;
   if (mode.kind === 'done') {
     sheet = (
@@ -736,7 +703,6 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
         </View>
       </SafeAreaView>
 
-      <SceneLabels items={sceneLabels} />
       {tag ? <SceneTag x={tag.x} y={tag.y} title={tag.title} detail={tag.detail} width={width} /> : null}
 
       {/* vizinhança do OpenStreetMap (ODbL): atribuição enquanto ela aparece */}
@@ -799,4 +765,24 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
 
 function SectorViewImage({ uri }: { uri: string }) {
   return <Image source={{ uri }} style={{ width: '100%', height: '100%' }} resizeMode="cover" accessibilityLabel="Vista do setor" />;
+}
+
+/**
+ * O que o mapa de compra recebe: os dados do estádio (os mesmos do Modo Maracanã), os estilos da
+ * compra e os nomes das áreas, um por nome de venda (Norte, Leste Inferior...), mais "Visitante".
+ * Setores fora da venda (cativas, imprensa) e camarotes ficam sem nome no estádio.
+ */
+function compraInit(map: MatchSeatMap, venue: unknown): CompraMapInit {
+  const visitor = new Set(map.visitorSectors);
+  const groups = new Map<string, string[]>();
+  for (const s of map.spec.sectors) {
+    const name = visitor.has(s.id) ? 'Visitante' : map.sectorStates[s.id] === 1 || s.kind === 'camarote' ? null : s.ticketName;
+    if (name) groups.set(name, [...(groups.get(name) ?? []), s.id]);
+  }
+  return {
+    data: venue,
+    styles: { light: compraLight, dark: compraDark },
+    areaLabels: [...groups].map(([text, sectorIds]) => ({ text, sectorIds })),
+    visitorSectors: map.visitorSectors,
+  };
 }

@@ -1,5 +1,6 @@
 /**
- * Gera os estilos MapLibre do Modo Maracanã (claro e escuro) em map/styles/.
+ * Gera os estilos MapLibre do Modo Maracanã (claro e escuro) em map/styles/, e os da compra de
+ * ingresso (compra-*.json), que reaproveitam o mesmo terreno e o mesmo estádio.
  *
  * Base: cópia do estilo Positron do OpenFreeMap (map/tools/sources/openfreemap-positron.json).
  * Ficam só as camadas de fundo, água, verde, quadras, ruas e trilhos, recoloridas com os
@@ -706,10 +707,191 @@ function build(theme: Theme) {
   };
 }
 
+// ─────────────────────────────────────────────── mapa de compra
+/**
+ * Estilo da compra de ingresso: o mesmo terreno, a mesma cidade e o mesmo estádio do Modo
+ * Maracanã, sem nada de serviço (banheiros, comida, estações, rota, você no mapa). A arquibancada
+ * fica plana, como o Modo Maracanã com um nível ativo, e os blocos viram áreas de venda: vermelho
+ * claro à venda, contorno preto, número do bloco e nome de cada área. O estado (setores à venda,
+ * esgotados, visitante, foco, bloco escolhido) é "global-state", mudado pelo código da compra.
+ */
+const SALE = {
+  light: {
+    sale: '#F2B4BC',
+    saleOther: '#F4D3D7',
+    soldOut: '#B4B5BB',
+    visitor: '#C6C8CE',
+    off: '#D8D9DD',
+    line: '#141416',
+    label: '#141416',
+    halo: '#FFFFFF',
+    rim: '#DCDBD7',
+  },
+  dark: {
+    sale: '#E9A3AD',
+    saleOther: '#8C5A62',
+    soldOut: '#2E2E34',
+    visitor: '#4A4B53',
+    off: '#3A3A41',
+    line: '#0A0A0B',
+    label: '#141416',
+    halo: '#F5F5F4',
+    rim: '#26262A',
+  },
+} as const;
+
+const COMPRA_STATE = {
+  /** Nível da navegação: 'estadio', 'setor' ou 'bloco'. */
+  nav: { default: 'estadio' },
+  /** Setor em foco (níveis setor e bloco). */
+  focus: { default: '' },
+  /** Bloco escolhido (número, ex.: "104"). */
+  block: { default: '' },
+  /** Setor destacado por um toque longo ou pela lista. */
+  selectedSector: { default: '' },
+  onSale: { default: [] as string[] },
+  soldOut: { default: [] as string[] },
+  visitor: { default: [] as string[] },
+  /** Os rótulos de portão leem isto (sempre falso na compra). */
+  seatView: { default: false },
+};
+const NAV = ['global-state', 'nav'];
+const SECTOR = ['get', 'sector'];
+const inState = (key: string) => ['in', SECTOR, ['array', ['global-state', key]]];
+
+function compraLayers(t: (typeof T)[Theme], c: (typeof SALE)[Theme]) {
+  const modo = stadiumLayers(t);
+  const keep = (id: string) => modo.find((l: { id: string }) => l.id === id)!;
+  const saleColor = [
+    'case',
+    ['all', ['==', ['get', 'ref'], ['global-state', 'block']], ['==', SECTOR, ['global-state', 'focus']]],
+    t.accent,
+    ['==', SECTOR, ['global-state', 'selectedSector']],
+    t.accent,
+    inState('soldOut'),
+    c.soldOut,
+    inState('onSale'),
+    ['case', ['any', ['==', NAV, 'estadio'], ['==', SECTOR, ['global-state', 'focus']]], c.sale, c.saleOther],
+    inState('visitor'),
+    c.visitor,
+    c.off,
+  ];
+  return [
+    keep('stadium-esplanade'),
+    keep('stadium-esplanade-edge'),
+    keep('stadium-surround'),
+    keep('stadium-pitch'),
+    keep('stadium-pitch-stripes'),
+    keep('stadium-pitch-lines'),
+    {
+      // borda do prédio: um anel baixo, só para o estádio ter volume quando a câmera inclina
+      id: 'compra-rim',
+      type: 'fill-extrusion',
+      source: 'stadium',
+      filter: ['match', KIND, ['concourse', 'ramp'], true, false],
+      paint: {
+        'fill-extrusion-color': c.rim,
+        'fill-extrusion-base': 0,
+        'fill-extrusion-height': ['match', KIND, 'ramp', 1, 3],
+        'fill-extrusion-vertical-gradient': true,
+      },
+    },
+    {
+      // blocos (e camarotes): a área de venda, plana. A fonte "compra" vem da especificação do
+      // mapa de compra (src/services/seatmap/geo.ts), no mesmo referencial do estádio.
+      id: 'compra-blocks',
+      type: 'fill',
+      source: 'compra',
+      filter: ['match', KIND, ['block', 'box'], true, false],
+      layout: { 'fill-sort-key': ['to-number', ['get', 'level'], 1] },
+      paint: { 'fill-color': saleColor },
+    },
+    {
+      id: 'compra-block-lines',
+      type: 'line',
+      source: 'compra',
+      filter: ['match', KIND, ['block', 'box'], true, false],
+      layout: { 'line-join': 'round' },
+      paint: {
+        'line-color': c.line,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 15.5, 0.25, 17, 0.8, 18.5, 1.5, 20, 2.2],
+        // no estádio os blocos ficam discretos (valem os setores); dentro do setor, nítidos
+        'line-opacity': ['case', ['==', NAV, 'estadio'], 0.35, ['==', SECTOR, ['global-state', 'focus']], 1, 0.35],
+      },
+    },
+    {
+      id: 'compra-sector-lines',
+      type: 'line',
+      source: 'compra',
+      filter: ['==', KIND, 'sector'],
+      layout: { 'line-join': 'round' },
+      paint: {
+        'line-color': c.line,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 15.5, 1, 17, 1.8, 19, 2.6],
+      },
+    },
+    {
+      id: 'compra-block-labels',
+      type: 'symbol',
+      source: 'compra',
+      minzoom: 16.6,
+      filter: ['all', ['==', KIND, 'label'], ['!=', NAV, 'estadio'], ['==', SECTOR, ['global-state', 'focus']]],
+      layout: {
+        'text-field': ['get', 'ref'],
+        'text-font': FONT.bold,
+        'text-size': ['interpolate', ['linear'], ['zoom'], 16.6, 11, 18, 14, 19.5, 18],
+        'text-pitch-alignment': 'viewport',
+        'text-rotation-alignment': 'viewport',
+        'text-allow-overlap': true,
+      },
+      paint: { 'text-color': c.label, 'text-halo-color': c.halo, 'text-halo-width': 1.4 },
+    },
+    {
+      // nomes das áreas (Norte, Leste Inferior, Visitante...): só no estádio
+      id: 'compra-area-labels',
+      type: 'symbol',
+      source: 'compra-labels',
+      filter: ['==', NAV, 'estadio'],
+      layout: {
+        'text-field': ['get', 'text'],
+        'text-font': FONT.bold,
+        'text-size': ['interpolate', ['linear'], ['zoom'], 15.5, 11, 17, 13.5],
+        'text-max-width': 8,
+        'text-pitch-alignment': 'viewport',
+        'text-rotation-alignment': 'viewport',
+      },
+      paint: { 'text-color': c.label, 'text-halo-color': c.halo, 'text-halo-width': 1.6 },
+    },
+    keep('gate-labels'),
+  ];
+}
+
+function buildCompra(theme: Theme) {
+  const t = T[theme];
+  const modo = build(theme);
+  return {
+    ...modo,
+    name: `Compra de ingresso · ${theme === 'light' ? 'claro' : 'escuro'}`,
+    metadata: { ...modo.metadata, 'fla:poi': {}, 'fla:purpose': 'compra' },
+    state: COMPRA_STATE,
+    sources: {
+      openmaptiles: modo.sources.openmaptiles,
+      stadium: modo.sources.stadium,
+      gates: modo.sources.gates,
+      compra: { type: 'geojson', data: EMPTY, tolerance: 0.1, maxzoom: 22 },
+      'compra-labels': { type: 'geojson', data: EMPTY },
+    },
+    layers: [...baseLayers(t), ...compraLayers(t, SALE[theme])],
+  };
+}
+
 const out = path.join(ROOT, 'map/styles');
 fs.mkdirSync(out, { recursive: true });
 for (const theme of ['light', 'dark'] as const) {
   const file = path.join(out, `maracana-${theme}.json`);
   fs.writeFileSync(file, JSON.stringify(build(theme), null, 2) + '\n');
   console.log('ok', path.relative(ROOT, file));
+  const compra = path.join(out, `compra-${theme}.json`);
+  fs.writeFileSync(compra, JSON.stringify(buildCompra(theme), null, 2) + '\n');
+  console.log('ok', path.relative(ROOT, compra));
 }

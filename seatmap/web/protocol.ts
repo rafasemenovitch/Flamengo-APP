@@ -19,6 +19,15 @@ export interface OccupancyParams {
   taken?: string[];
 }
 
+/** O que o mapa de compra recebe além da especificação (tipos soltos: os dados são do mapa do estádio). */
+export interface CompraMapInit {
+  data: unknown;
+  styles: { light: unknown; dark: unknown };
+  /** Nomes que aparecem no estádio, cada um sobre os setores dele. */
+  areaLabels: { text: string; sectorIds: string[] }[];
+  visitorSectors: string[];
+}
+
 export type Level = 'estadio' | 'setor' | 'bloco';
 export type Theme = 'escuro' | 'claro';
 export type QualityProfile = 'alto' | 'baixo';
@@ -39,6 +48,11 @@ export type ToScene =
       spec: StadiumSpec;
       /** Vizinhança real recortada (OpenStreetMap), só para ambientar. */
       surroundings?: Surroundings;
+      /**
+       * Mapa de compra (MapLibre, o mesmo motor do mapa de orientação no estádio): dados do estádio, estilos
+       * claro e escuro, nomes das áreas e setores da visitante. Sem isso, a página é a cena 3D.
+       */
+      map?: CompraMapInit;
       theme: Theme;
       quality?: QualityProfile;
       /** Data e hora do jogo (ISO), para a posição do sol. */
