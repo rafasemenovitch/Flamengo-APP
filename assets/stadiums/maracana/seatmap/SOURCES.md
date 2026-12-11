@@ -11,7 +11,7 @@ Pesquisa feita em 05/12/2026.
 
 | Id | Fonte | Data | Usada para |
 |---|---|---|---|
-| `manual2019` | [Manual da Instalação do Complexo do Maracanã (Anexo X), Gov. RJ](https://www.rj.gov.br/casacivil/sites/default/files/arquivos_paginas/13.Anexo%20X%20-%20Manual%20de%20Instala%C3%A7%C3%A3o_0.pdf) | 2019 | Fig. 12 (setorização), **Mapas de Assentos 1 a 5** (lugares de cada bloco e camarote, lugares especiais), portões por nível (pp. 30–31), fileiras A–Z e AA–ZZ e vomitórios (p. 29, Fig. 20), Maracanã Mais (p. 38) |
+| `manual2019` | [Manual da Instalação do Complexo do Maracanã (Anexo X), Gov. RJ](https://www.rj.gov.br/casacivil/sites/default/files/arquivos_paginas/13.Anexo%20X%20-%20Manual%20de%20Instala%C3%A7%C3%A3o_0.pdf) | 2019 | Fig. 12 (setorização), Fig. 14 e 15 (área de competição e túnel dos jogadores), **Mapas de Assentos 1 a 5** (lugares de cada bloco e camarote, lugares especiais), portões por nível (pp. 30–31), fileiras A–Z e AA–ZZ e vomitórios (p. 29, Fig. 20), Maracanã Mais (p. 38) |
 | `escopo2019` | [Guia de Escopo Operacional (Anexo XI)](https://www.rj.gov.br/casacivil/sites/default/files/arquivos_paginas/14.Anexo%20XI%20-%20Guia%20de%20Escopo%20Operacional_0.pdf) | 2019 | Conferência de capacidade e áreas premium |
 | `modoMaracana` | `assets/stadiums/maracana/SOURCES.md` | 11/2026 | Referencial, gramado, borda frontal, fachada, cobertura, pilares, portões e ids de setor |
 | `osm` | OpenStreetMap (Overpass), © OpenStreetMap contributors, ODbL | 05/12/2026 | Fachada, abertura da cobertura e entorno (ruas, prédios, áreas verdes, árvores, trilhos) |
@@ -33,6 +33,16 @@ Pesquisa feita em 05/12/2026.
   de 48 lugares de 101, 107, 116 e 122 nos cantos).
 - **Lugares especiais** por bloco (cadeirante, obeso e acompanhantes): contagem do manual.
 - **Fileiras** identificadas de A a Z e de AA a ZZ (p. 29).
+
+## Túnel dos jogadores
+
+Meio-campo, lado Oeste, entre os dois bancos de reservas (`fonte_unica`, `manual2019`):
+
+- **Fig. 15** (área total do campo): a boca do túnel aparece no meio da lateral dos bancos, saindo de baixo da arquibancada.
+- **Fig. 14** (área de competição, em verde): vestiários e acesso ao gramado ficam do lado do Hall da Tribuna de Honra e do Acesso VIP, que é o Oeste.
+- Largura (5 m) estimada pela figura. Páginas de passeio turístico confirmam que o tour passa pelo túnel, sem dizer o lado; não entram como fonte.
+
+Na vista do lugar, a cena marca o túnel e o app escreve "Túnel dos jogadores" por cima (orientação: do Leste, o túnel fica do outro lado do campo; do Oeste, logo abaixo, na frente).
 
 ## Regras de venda (jogos do Flamengo)
 

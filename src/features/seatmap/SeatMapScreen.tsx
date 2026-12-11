@@ -22,8 +22,8 @@ import { haptic } from '@/utils/haptics';
 
 import compraDark from '../../../map/styles/compra-dark.json';
 import compraLight from '../../../map/styles/compra-light.json';
-import type { CompraMapInit, FromScene, NavTarget } from '../../../seatmap/web/protocol';
-import { BoxCard, HoldSummary, PurchaseDone, SeatTicketCard, type SeatCardData } from './components/cards';
+import type { CompraMapInit, FromScene, NavTarget, ToScene, ViewMark } from '../../../seatmap/web/protocol';
+import { BoxCard, HoldSummary, PurchaseDone, SeatTicketCard, TunnelTag, type SeatCardData } from './components/cards';
 import { ExtraToggle, QuantityStepper, SceneTag, SeatLegend, SectorRail, Sheet, type RailItem } from './components/parts';
 import { SeatList } from './components/SeatList';
 import { SeatMapView, type SeatMapHandle } from './SeatMapView';
@@ -33,7 +33,8 @@ type Mode =
   | { kind: 'browse' }
   | { kind: 'seat'; seatIds: string[]; sectorId: string; partial: boolean; image: string | null }
   | { kind: 'box'; boxId: string; image: string | null }
-  | { kind: 'view'; back: Mode }
+  /** Vista do lugar em tela cheia (cena 3D): de uma cadeira, um camarote ou da vista do setor livre. */
+  | { kind: 'view'; back: Mode; seatId?: string }
   | { kind: 'hold'; hold: Hold; back: Mode }
   | { kind: 'done'; count: number; seatIds: string[]; sectorId: string };
 
@@ -79,14 +80,35 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
   const viewTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const captures = useRef(new Map<string, (url: string | null) => void>());
 
-  const capture = useCallback((target: { seatId?: string; boxId?: string }) => {
-    const requestId = `${Date.now()}-${Math.random()}`;
-    return new Promise<string | null>((resolve) => {
-      captures.current.set(requestId, resolve);
-      scene.current?.send({ type: 'captureView', requestId, ...target });
-      setTimeout(() => captures.current.delete(requestId) && resolve(null), 4000);
-    });
+  // ── vista do lugar: a cena 3D só aparece para isso. Monta escondida na primeira vista pedida e
+  // fica pronta para as próximas (foto do card e "Ver a vista" para olhar em volta).
+  const view3d = useRef<SeatMapHandle>(null);
+  const [want3d, setWant3d] = useState(false);
+  const [loaded3d, setLoaded3d] = useState(false);
+  const ready3d = useRef(false);
+  const queue3d = useRef<ToScene[]>([]);
+  const init3d = useRef(false);
+  /** Marcas de orientação (túnel dos jogadores) de cada foto e da vista aberta. */
+  const [marksOf, setMarksOf] = useState<Record<string, ViewMark[]>>({});
+  const [liveMarks, setLiveMarks] = useState<ViewMark[]>([]);
+  const send3d = useCallback((msg: ToScene) => {
+    setWant3d(true);
+    if (ready3d.current) view3d.current?.send(msg);
+    else queue3d.current.push(msg);
   }, []);
+
+  const capture = useCallback(
+    (target: { seatId?: string; boxId?: string }) => {
+      const requestId = `${Date.now()}-${Math.random()}`;
+      return new Promise<string | null>((resolve) => {
+        captures.current.set(requestId, resolve);
+        send3d({ type: 'captureView', requestId, ...target });
+        // a primeira vista espera a cena 3D montar
+        setTimeout(() => captures.current.delete(requestId) && resolve(null), 20000);
+      });
+    },
+    [send3d]
+  );
 
   // a cena carregou e os dados chegaram: init (de novo quando os dados da demonstração mudam)
   useEffect(() => {
@@ -112,6 +134,57 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
     }
     initSent.current = key;
   }, [loaded, map, data.data, matchId, demoKey, purchases, scheme, demo.quality, reduceMotion]);
+  // a cena 3D da vista: mesmos dados da partida (sem o mapa)
+  useEffect(() => {
+    if (!loaded3d || !map || !data.data || init3d.current) return;
+    init3d.current = true;
+    view3d.current?.send({
+      type: 'init',
+      spec: map.spec,
+      theme: scheme === 'dark' ? 'escuro' : 'claro',
+      surroundings: map.surroundings,
+      quality: demo.quality === 'auto' ? undefined : demo.quality,
+      matchDate: data.data.match.kickoff,
+      sectorStates: map.sectorStates,
+      occupancy: map.occupancy,
+      reducedMotion: reduceMotion,
+    });
+  }, [loaded3d, map, data.data, scheme, demo.quality, reduceMotion]);
+  const onMessage3d = (m: FromScene) => {
+    switch (m.type) {
+      case 'loaded':
+        return setLoaded3d(true);
+      case 'ready':
+        ready3d.current = true;
+        queue3d.current.splice(0).forEach((x) => view3d.current?.send(x));
+        return;
+      case 'viewCaptured': {
+        if (m.imageDataUrl) {
+          const url = m.imageDataUrl;
+          setMarksOf((cur) => ({ ...cur, [url]: m.marks ?? [] }));
+        }
+        const r = captures.current.get(m.requestId);
+        captures.current.delete(m.requestId);
+        r?.(m.imageDataUrl);
+        return;
+      }
+      case 'viewMarks':
+        return setLiveMarks(m.items);
+      case 'error':
+        // sem 3D: as fotos não vêm e "Ver a vista" some; a compra continua
+        ready3d.current = false;
+        queue3d.current = [];
+        captures.current.forEach((r) => r(null));
+        captures.current.clear();
+        return setWant3d(false);
+    }
+  };
+  const openView = (target: { seatId?: string; boxId?: string }, back: Mode) => {
+    send3d({ type: 'openSeatView', ...target });
+    setLiveMarks([]);
+    setMode({ kind: 'view', back, seatId: target.seatId });
+  };
+
   useEffect(() => {
     if (ready) scene.current?.send({ type: 'setReducedMotion', on: reduceMotion });
   }, [ready, reduceMotion]);
@@ -203,8 +276,9 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
         setSectorView(null);
         clearTimeout(viewTimer.current);
         if (m.target.level === 'setor' && map && sector(m.target.sectorId)?.seatingRule === 'setorLivre') {
-          const pick = bestSeats(map.spec, layout!, map.availability, m.target.sectorId!, 1);
-          if (pick) viewTimer.current = setTimeout(() => capture({ seatId: pick[0]!.id }).then(setSectorView), 1700);
+          // vista representativa: uma cadeira no meio do setor (meio da faixa, meio das fileiras)
+          const mid = middleSeat(map, layout!, m.target.sectorId!);
+          if (mid) viewTimer.current = setTimeout(() => capture({ seatId: mid }).then(setSectorView), 900);
         }
         return;
       case 'labels':
@@ -272,7 +346,7 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
   const goBack = useCallback(() => {
     if (listOpen) return setListOpen(false), true;
     if (mode.kind === 'view') {
-      scene.current?.send({ type: 'closeSeatView' });
+      send3d({ type: 'closeSeatView' });
       setMode(mode.back);
       return true;
     }
@@ -287,7 +361,7 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
       return true;
     }
     return false;
-  }, [listOpen, mode, nav.level]);
+  }, [listOpen, mode, nav.level, send3d]);
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', goBack);
     return () => sub.remove();
@@ -306,7 +380,7 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
             ? await services.seatmap.holdSeats(matchId, map.spec.boxes.find((b) => b.id === m.boxId)!.sectorId, [], map.spec.boxes.find((b) => b.id === m.boxId)!.capacity, m.boxId)
             : null;
       if (!hold) return;
-      if (mode.kind === 'view') scene.current?.send({ type: 'closeSeatView' });
+      if (mode.kind === 'view') send3d({ type: 'closeSeatView' });
       haptic.success();
       setMode({ kind: 'hold', hold, back: m });
     } catch (e) {
@@ -434,6 +508,7 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
       planLabel: price.planName ?? 'Inteira',
       seed: first.seat.id,
       image: m.image,
+      marks: m.image ? (marksOf[m.image] ?? []) : [],
       upgrade: upgradeOk ? { label: 'Maracanã Mais', extra: (mm.plan - price.plan) * m.seatIds.length } : null,
       partial: m.partial,
     };
@@ -516,10 +591,7 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
         <SeatTicketCard
           data={d}
           busy={busy}
-          onOpenView={() => {
-            scene.current?.send({ type: 'openSeatView', seatId: mode.seatIds[0] });
-            setMode({ kind: 'view', back: mode });
-          }}
+          onOpenView={() => openView({ seatId: mode.seatIds[0] }, mode)}
           onKeep={keep}
           onOther={() => {
             scene.current?.send({ type: 'clearSelection' });
@@ -540,10 +612,10 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
         sold={!!map.availability.boxesSold[bx.id]}
         amount={map.boxPrices[bx.id] ?? 0}
         image={mode.image}
+        marks={mode.image ? (marksOf[mode.image] ?? []) : []}
         busy={busy}
         onView={() => {
-          scene.current?.send({ type: 'openSeatView', boxId: bx.id });
-          setMode({ kind: 'view', back: mode });
+          openView({ boxId: bx.id }, mode);
         }}
         onKeep={keep}
       />
@@ -589,9 +661,17 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
         <>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
             {sectorView ? (
-              <View style={{ width: 88, height: 50, borderRadius: 8, overflow: 'hidden', backgroundColor: colors.bgRaised2 }}>
+              <Pressable
+                onPress={() => {
+                  const mid = middleSeat(map, layout!, sec.id);
+                  if (mid) openView({ seatId: mid }, { kind: 'browse' });
+                }}
+                accessibilityRole="imagebutton"
+                accessibilityLabel={`Vista do setor ${sectorLabel(sec.id)}. Toque para olhar em volta.`}
+                style={{ width: 88, height: 50, borderRadius: 8, overflow: 'hidden', backgroundColor: colors.bgRaised2 }}
+              >
                 <SectorViewImage uri={sectorView} />
-              </View>
+              </Pressable>
             ) : null}
             <View style={{ flex: 1 }}>
               <Text variant="titleL" numberOfLines={1}>
@@ -632,6 +712,17 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
       <View style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <SeatMapView key={sceneKey} ref={scene} onMessage={onMessage} background={colors.bgCanvas} />
       </View>
+      {/* cena 3D da vista do lugar: montada na primeira vista pedida, escondida até "Ver a vista" */}
+      {want3d ? (
+        <View
+          pointerEvents={mode.kind === 'view' ? 'auto' : 'none'}
+          style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, opacity: mode.kind === 'view' ? 1 : 0 }}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          <SeatMapView ref={view3d} engine="3d" onMessage={onMessage3d} background={colors.bgCanvas} />
+        </View>
+      ) : null}
 
       {/* carregando: o nome do estádio enquanto a cena monta (sem spinner genérico) */}
       {!ready && !sceneError ? (
@@ -722,19 +813,35 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
         </Pressable>
       ) : null}
 
-      {/* vista do lugar em tela cheia: só os botões, a cena 3D por trás */}
+      {/* vista do lugar em tela cheia: a cena 3D por cima do mapa, as marcas e os botões */}
       {mode.kind === 'view' ? (
-        <SafeAreaView edges={['bottom']} style={{ position: 'absolute', left: L.gutter, right: L.gutter, bottom: 12, gap: 10 }}>
-          <Text variant="bodyS" style={{ color: colors.inkOnRed, textShadowColor: colors.scrim, textShadowRadius: 4 }}>
-            Vista aproximada · demonstração · arraste para olhar em volta
-          </Text>
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            <Button label={mode.back.kind === 'box' ? 'Voltar' : 'Escolher outro'} variant="onMedia" onPress={goBack} style={{ flex: 1 }} />
-            {mode.back.kind === 'box' && map?.availability.boxesSold[mode.back.boxId] ? null : (
-              <Button label={mode.back.kind === 'box' ? 'Escolher camarote' : 'Confirmar lugar'} onPress={keep} loading={busy} style={{ flex: 1 }} />
-            )}
-          </View>
-        </SafeAreaView>
+        <>
+          <ViewMarks marks={liveMarks} width={width} height={height} />
+          {/* fundo escuro translúcido: os botões leem sobre o céu, o gramado ou o piso claro */}
+          <SafeAreaView
+            edges={['bottom']}
+            style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: L.gutter, paddingTop: 14, paddingBottom: 12, gap: 10, backgroundColor: colors.scrim }}
+          >
+            <Text variant="bodyS" style={{ color: colors.inkOnRed }}>
+              Vista aproximada · demonstração · arraste para olhar em volta
+            </Text>
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              {mode.back.kind === 'seat' ? (
+                <>
+                  <Button label="Escolher outro" variant="onMedia" onPress={goBack} style={{ flex: 1 }} />
+                  <Button label="Confirmar lugar" onPress={keep} loading={busy} style={{ flex: 1 }} />
+                </>
+              ) : mode.back.kind === 'box' ? (
+                <>
+                  <Button label="Voltar" variant="onMedia" onPress={goBack} style={{ flex: 1 }} />
+                  {map?.availability.boxesSold[mode.back.boxId] ? null : <Button label="Escolher camarote" onPress={keep} loading={busy} style={{ flex: 1 }} />}
+                </>
+              ) : (
+                <Button label="Voltar" variant="onMedia" onPress={goBack} style={{ flex: 1 }} />
+              )}
+            </View>
+          </SafeAreaView>
+        </>
       ) : sheet && !sceneError ? (
         <Sheet
           onLayoutHeight={setSheetH}
@@ -785,4 +892,32 @@ function compraInit(map: MatchSeatMap, venue: unknown): CompraMapInit {
     areaLabels: [...groups].map(([text, sectorIds]) => ({ text, sectorIds })),
     visitorSectors: map.visitorSectors,
   };
+}
+
+/**
+ * Cadeira do meio de um setor (bloco do meio da faixa, fileira do meio, cadeira do meio): a vista
+ * representativa dos setores de lugar livre.
+ */
+function middleSeat(map: MatchSeatMap, layout: StadiumLayout, sectorId: string): string | null {
+  const blocks = map.spec.blocks.filter((b) => b.sectorId === sectorId);
+  if (!blocks.length) return null;
+  const tiers = [...new Set(blocks.map((b) => b.tierId))];
+  const ring = blocks.filter((b) => b.tierId === tiers[0]);
+  const block = ring[Math.floor(ring.length / 2)]!;
+  const seats = layout.seats(block);
+  const rows = [...new Set(seats.map((s) => s.row))];
+  const row = rows[Math.floor(rows.length / 2)];
+  const inRow = seats.filter((s) => s.row === row);
+  return inRow[Math.floor(inRow.length / 2)]?.id ?? seats[0]?.id ?? null;
+}
+
+/** Nome do túnel dos jogadores em cima da vista aberta (posição em frações da tela). */
+function ViewMarks({ marks, width, height }: { marks: ViewMark[]; width: number; height: number }) {
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }}>
+      {marks.map((m) => (
+        <TunnelTag key={m.kind} x={m.x * width} y={m.y * height} />
+      ))}
+    </View>
+  );
 }

@@ -765,6 +765,8 @@ const COMPRA_STATE = {
   onSale: { default: [] as string[] },
   soldOut: { default: [] as string[] },
   visitor: { default: [] as string[] },
+  /** Números dos blocos do setor em foco (só onde o lugar é marcado; no setor livre não importam). */
+  blockNumbers: { default: false },
   /** Os rótulos de portão leem isto (sempre falso na compra). */
   seatView: { default: false },
 };
@@ -866,6 +868,7 @@ function compraLayers(t: (typeof T)[Theme], c: (typeof SALE)[Theme]) {
         ['==', KIND, 'label'],
         ['!=', NAV, 'estadio'],
         ['==', SECTOR, ['global-state', 'focus']],
+        ['boolean', ['global-state', 'blockNumbers']],
         ['!', ['all', ['==', NAV, 'bloco'], ['==', ['get', 'ref'], ['global-state', 'block']]]],
       ],
       layout: {

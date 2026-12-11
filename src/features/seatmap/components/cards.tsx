@@ -6,6 +6,9 @@ import { useEffect, useState } from 'react';
 import { Image, Pressable, View } from 'react-native';
 
 import { Button, Text, useTheme } from '@/design-system';
+import { palette } from '@/design-system/tokens/colors';
+
+import type { ViewMark } from '../../../../seatmap/web/protocol';
 import { formatCurrency } from '@/utils/format';
 
 /** Código decorativo: barras a partir de um texto, que não formam código válido nenhum. */
@@ -33,17 +36,38 @@ function FakeCode({ seed }: { seed: string }) {
 }
 
 /** Foto do ponto de vista, com a marca de demonstração. */
-function ViewShot({ image, tag, onPress }: { image: string | null; tag: string; onPress?: () => void }) {
+/**
+ * Túnel dos jogadores sobre uma vista: um ponto na boca do túnel e o nome logo acima. Ajuda a saber
+ * de que lado do campo você está (o túnel fica no meio-campo do lado Oeste).
+ */
+export function TunnelTag({ x, y }: { x: number; y: number }) {
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', left: x - 90, top: y - 34, width: 180, alignItems: 'center' }}>
+      <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: palette.ink950 }}>
+        <Text variant="labelM" style={{ color: palette.white }} numberOfLines={1}>
+          Túnel dos jogadores
+        </Text>
+      </View>
+      <View style={{ width: 1.5, height: 10, backgroundColor: palette.ink950 }} />
+      <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: palette.white, borderWidth: 2, borderColor: palette.ink950 }} />
+    </View>
+  );
+}
+
+function ViewShot({ image, tag, onPress, marks = [] }: { image: string | null; tag: string; onPress?: () => void; marks?: ViewMark[] }) {
   const { colors, radius } = useTheme();
+  const [box, setBox] = useState({ w: 0, h: 0 });
   return (
     <Pressable
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole="imagebutton"
-      accessibilityLabel={`${tag}. Toque para ver em tela cheia e olhar em volta.`}
+      accessibilityLabel={`${tag}${marks.length ? ', com o túnel dos jogadores marcado' : ''}. Toque para ver em tela cheia e olhar em volta.`}
+      onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
       style={{ aspectRatio: 16 / 9, borderRadius: radius.m, overflow: 'hidden', backgroundColor: colors.bgRaised2 }}
     >
       {image ? <Image source={{ uri: image }} style={{ width: '100%', height: '100%' }} resizeMode="cover" /> : null}
+      {image && box.w ? marks.map((m) => <TunnelTag key={m.kind} x={m.x * box.w} y={m.y * box.h} />) : null}
       <View style={{ position: 'absolute', left: 10, top: 10, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: colors.scrim }}>
         <Text variant="labelM" style={{ color: colors.inkOnRed }}>
           {tag}
@@ -96,6 +120,8 @@ export interface SeatCardData {
   planLabel: string;
   seed: string;
   image: string | null;
+  /** Marcas na foto (túnel dos jogadores). */
+  marks?: ViewMark[];
   upgrade: { label: string; extra: number } | null;
   partial: boolean;
 }
@@ -118,7 +144,7 @@ export function SeatTicketCard({
   const { colors, radius } = useTheme();
   return (
     <View style={{ gap: 12 }}>
-      <ViewShot image={data.image} tag="Sua vista" onPress={onOpenView} />
+      <ViewShot image={data.image} marks={data.marks} tag="Sua vista" onPress={onOpenView} />
       <Ticket planLabel={data.planLabel} amount={data.amount} seed={data.seed}>
         <Text variant="displayM">{data.sectorName}</Text>
         <Text variant="bodyS" tone="secondary">
@@ -178,6 +204,7 @@ export function BoxCard({
   sold,
   amount,
   image,
+  marks,
   onView,
   onKeep,
   busy,
@@ -190,13 +217,14 @@ export function BoxCard({
   sold: boolean;
   amount: number;
   image: string | null;
+  marks?: ViewMark[];
   onView: () => void;
   onKeep: () => void;
   busy: boolean;
 }) {
   return (
     <View style={{ gap: 12 }}>
-      <ViewShot image={image} tag="Vista do camarote" onPress={onView} />
+      <ViewShot image={image} marks={marks} tag="Vista do camarote" onPress={onView} />
       <Ticket planLabel="Camarote inteiro" amount={amount} seed={label}>
         <Text variant="displayM">{label}</Text>
         <Text variant="bodyS" tone="secondary">

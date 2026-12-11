@@ -180,7 +180,7 @@ async function main() {
     const seats = ids.map(seatById);
     const sectorId = spec.blocks.find((b) => b.id === seats[0]!.blockId)!.sectorId;
     current = { kind: 'seat', id: ids[0]!, sectorId, seats: ids };
-    const image = controller.captureView('seat', ids[0]!);
+    const image = (controller.captureView('seat', ids[0]!)?.url ?? null);
     // upgrade: do Oeste Inferior para o Maracanã Mais, se houver lugares juntos lá
     const upgrade =
       sectorId === 'oeste-inferior' && bestSeats(spec, stage.layout!, av, 'maracana-mais', ids.length)
@@ -190,7 +190,7 @@ async function main() {
   };
   const sectorViewImage = (sectorId: string) => {
     const pick = bestSeats(spec, stage.layout!, av, sectorId, 1);
-    return pick ? controller.captureView('seat', pick[0]!.id) : null;
+    return pick ? (controller.captureView('seat', pick[0]!.id)?.url ?? null) : null;
   };
   const sheetFor = (n: NavTarget) =>
     ui.showSheet(n.level, n.sectorId, n.sectorId ? av.sectors[n.sectorId]?.free : undefined, n.level === 'setor' && n.sectorId && spec.sectors.find((x) => x.id === n.sectorId)?.seatingRule === 'setorLivre' ? sectorViewImage(n.sectorId) : null);
@@ -228,7 +228,7 @@ async function main() {
   ui.onCloseView = () => {
     controller.closeSeatView();
     ui.hideFullView();
-    whenIdle(() => (current?.kind === 'box' ? ui.showBoxCard(current.id, !!av.boxesSold[current.id], controller.captureView('box', current.id)) : current?.seats && showSeatCard(current.seats)));
+    whenIdle(() => (current?.kind === 'box' ? ui.showBoxCard(current.id, !!av.boxesSold[current.id], (controller.captureView('box', current.id)?.url ?? null)) : current?.seats && showSeatCard(current.seats)));
   };
 
   const emitWithUI = (m: FromScene) => {
@@ -245,7 +245,7 @@ async function main() {
       window.setTimeout(() => (label.hidden = true), 1400);
     } else if (m.type === 'boxTapped' && controller.state.level === 'setor') {
       current = { kind: 'box', id: m.boxId, sectorId: m.sectorId };
-      ui.showBoxCard(m.boxId, !!av.boxesSold[m.boxId], controller.captureView('box', m.boxId));
+      ui.showBoxCard(m.boxId, !!av.boxesSold[m.boxId], (controller.captureView('box', m.boxId)?.url ?? null));
     }
   };
 

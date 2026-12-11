@@ -54,6 +54,9 @@
     "visitor": {
       "default": []
     },
+    "blockNumbers": {
+      "default": false
+    },
     "seatView": {
       "default": false
     }
@@ -1710,6 +1713,13 @@
           [
             "global-state",
             "focus"
+          ]
+        ],
+        [
+          "boolean",
+          [
+            "global-state",
+            "blockNumbers"
           ]
         ],
         [

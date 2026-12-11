@@ -13,6 +13,8 @@ import { hash1, polarWorld, toWorld } from '../world';
 export interface PitchBuild {
   group: THREE.Group;
   ledMaterial: THREE.MeshStandardMaterial;
+  /** Ponto acima da boca do túnel dos jogadores (para o app escrever o nome na vista), se houver. */
+  tunnelPoint: THREE.Vector3 | null;
 }
 
 function pitchTexture(spec: StadiumSpec, halfU: number, halfV: number, anisotropy: number) {
@@ -250,6 +252,33 @@ export function buildPitch(spec: StadiumSpec, anisotropy: number): PitchBuild {
     m.castShadow = true;
     group.add(m);
   }
+  // túnel dos jogadores: a cobertura de saída, da parede da arquibancada até a beira do campo,
+  // clara, com a boca escura virada para o gramado e um contorno escuro (se vê do outro lado do estádio)
+  let tunnelPoint: THREE.Vector3 | null = null;
+  const tn = spec.pitch.tunnel;
+  if (tn) {
+    const len = 5.5,
+      h = 2.7;
+    // do lado da parede (|v| maior) para o campo
+    const dir = Math.sign(tn.v) || -1;
+    const cu = tn.u,
+      cv = tn.v - dir * (len / 2);
+    const tube = new THREE.Mesh(new THREE.BoxGeometry(tn.width, h, len), new THREE.MeshStandardMaterial({ color: '#F1F0EC', roughness: 0.6 }));
+    tube.position.copy(toWorld(cu, cv, h / 2));
+    tube.castShadow = true;
+    tube.name = 'tunnel';
+    group.add(tube);
+    // boca escura na ponta do campo
+    const mouth = new THREE.Mesh(new THREE.PlaneGeometry(tn.width * 0.78, h * 0.82), new THREE.MeshBasicMaterial({ color: '#0B0B0C' }));
+    mouth.position.copy(toWorld(cu, cv - dir * (len / 2 + 0.02), h * 0.42));
+    mouth.lookAt(toWorld(cu, cv - dir * 10, h * 0.42));
+    group.add(mouth);
+    // contorno escuro em volta do teto e da frente
+    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(tube.geometry), new THREE.LineBasicMaterial({ color: '#141416' }));
+    edges.position.copy(tube.position);
+    group.add(edges);
+    tunnelPoint = toWorld(cu, cv - dir * (len / 2), h + 0.6);
+  }
   void polarWorld;
-  return { group, ledMaterial };
+  return { group, ledMaterial, tunnelPoint };
 }

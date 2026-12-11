@@ -482,6 +482,7 @@ export class SeatMapController {
     this.stage.setNear(2);
     this.stage.camera.layers.enable(2);
     this.view = undefined;
+    this.o.emit({ type: 'viewMarks', items: [] });
   }
 
   /** Fecha a vista do lugar e volta voando para onde estava. */
@@ -603,6 +604,7 @@ export class SeatMapController {
     if (changed) {
       if (!this.moving) {
         this.o.emit({ type: 'labels', items: [] });
+        if (this.view) this.o.emit({ type: 'viewMarks', items: [] });
         this.moveFrames = 0;
         this.moveStart = now;
       }
@@ -717,7 +719,11 @@ export class SeatMapController {
    */
   private emitLabels() {
     const spec = this.stage.spec;
-    if (!spec || this.view) return this.o.emit({ type: 'labels', items: [] });
+    if (this.view) {
+      this.o.emit({ type: 'labels', items: [] });
+      return this.o.emit({ type: 'viewMarks', items: this.stage.marks() });
+    }
+    if (!spec) return this.o.emit({ type: 'labels', items: [] });
     const s = this.state;
     const items: { kind: 'sector' | 'block'; id: string; x: number; y: number }[] = [];
     const add = (kind: 'sector' | 'block', id: string, p: THREE.Vector3 | null | undefined) => {

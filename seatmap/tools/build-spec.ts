@@ -419,9 +419,20 @@ const spec: StadiumSpecInput = {
       { u: 12, v: -38.5, length: 9 },
       { u: -12, v: -38.5, length: 9 },
     ],
+    // Manual 2019, Fig. 15 (área total do campo): a boca do túnel no meio-campo, entre os dois
+    // bancos, saindo de baixo da arquibancada; Fig. 14: a área de competição (vestiários e acesso ao
+    // gramado) fica do lado do Hall da Tribuna de Honra, o Oeste. Largura estimada pela figura.
+    tunnel: {
+      u: 0,
+      v: -40.5,
+      width: 5,
+      source: ['manual2019'],
+      confidence: 'fonte_unica',
+      note: 'Manual da Instalação (2019), Fig. 14 e 15: meio-campo, lado Oeste, entre os bancos. Largura estimada.',
+    },
     source: ['manual2019', 'modoMaracana'],
     confidence: 'confirmado',
-    note: '105 × 68 m (Fig. 16). Bancos de reservas do lado Oeste: posição estimada.',
+    note: '105 × 68 m (Fig. 16). Bancos de reservas do lado Oeste, nos dois lados do túnel (Fig. 15); posição estimada.',
   },
   bowlFront: {
     shape: BOWL_FRONT,

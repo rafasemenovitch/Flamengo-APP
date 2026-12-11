@@ -184,6 +184,9 @@ export class CompraMap {
     this.map.setGlobalStateProperty('focus', s.level === 'estadio' ? '' : (s.sectorId ?? ''));
     const block = s.blockId ? this.o.spec.blocks.find((b) => b.id === s.blockId) : undefined;
     this.map.setGlobalStateProperty('block', block?.label ?? '');
+    // números de bloco só onde o lugar é marcado; camarotes mostram os números deles
+    const sec = this.sector(s.sectorId);
+    this.map.setGlobalStateProperty('blockNumbers', !!sec && (sec.seatingRule === 'assentoMarcado' || sec.kind === 'camarote'));
   }
 
   setTheme(theme: Theme) {

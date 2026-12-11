@@ -92,8 +92,8 @@ function handle(msg: ToScene) {
     case 'closeSeatView':
       return controller.closeSeatView();
     case 'captureView': {
-      const url = msg.seatId ? controller.captureView('seat', msg.seatId) : msg.boxId ? controller.captureView('box', msg.boxId) : null;
-      return emit({ type: 'viewCaptured', requestId: msg.requestId, imageDataUrl: url });
+      const shot = msg.seatId ? controller.captureView('seat', msg.seatId) : msg.boxId ? controller.captureView('box', msg.boxId) : null;
+      return emit({ type: 'viewCaptured', requestId: msg.requestId, imageDataUrl: shot?.url ?? null, marks: shot?.marks ?? [] });
     }
   }
 }

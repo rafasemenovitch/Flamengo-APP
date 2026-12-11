@@ -187,6 +187,7 @@ export class Stage {
     r.setSize(width, height, false);
     r.render(this.scene, cam);
     const url = (r.domElement as HTMLCanvasElement).toDataURL('image/jpeg', 0.86);
+    const marks = this.marks(cam);
     r.setPixelRatio(pr);
     r.setSize(size.x, size.y, false);
     if (this.composer) {
@@ -195,7 +196,25 @@ export class Stage {
     }
     this.applyAreas(this.viewOpen ? 0 : this.areas);
     this.renderNow();
-    return url;
+    return { url, marks };
+  }
+
+  /**
+   * Marcas de orientação visíveis de uma câmera (hoje, o túnel dos jogadores), em frações da tela
+   * (0..1). Some se estiver fora do quadro ou escondida atrás da arquibancada.
+   */
+  marks(cam: THREE.PerspectiveCamera = this.camera): { kind: 'tunnel'; x: number; y: number }[] {
+    const p = this.parts?.pitch.tunnelPoint;
+    if (!p) return [];
+    cam.updateMatrixWorld();
+    const v = p.clone().project(cam);
+    if (v.z > 1 || Math.abs(v.x) > 0.96 || Math.abs(v.y) > 0.96) return [];
+    const from = cam.getWorldPosition(new THREE.Vector3());
+    const dist = from.distanceTo(p);
+    const ray = new THREE.Raycaster(from, p.clone().sub(from).normalize(), 0.5, dist - 1.5);
+    const blockers: THREE.Object3D[] = [...(this.parts?.bowl.tiers.values() ?? [])];
+    if (ray.intersectObjects(blockers, false).length) return [];
+    return [{ kind: 'tunnel', x: (v.x + 1) / 2, y: (1 - v.y) / 2 }];
   }
 
   /** Tudo apagado de dia: refletores, telões e camarotes só com um brilho leve de tela acesa. */

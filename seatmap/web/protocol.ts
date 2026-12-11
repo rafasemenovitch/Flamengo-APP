@@ -19,6 +19,13 @@ export interface OccupancyParams {
   taken?: string[];
 }
 
+/** Marca de orientação numa vista: posição na imagem em frações (0..1). */
+export interface ViewMark {
+  kind: 'tunnel';
+  x: number;
+  y: number;
+}
+
 /** O que o mapa de compra recebe além da especificação (tipos soltos: os dados são do mapa do estádio). */
 export interface CompraMapInit {
   data: unknown;
@@ -102,7 +109,10 @@ export type FromScene =
   | { type: 'seatTapped'; seatId: string; seatIds: string[]; partial: boolean }
   /** Toque numa ocupada: o app mostra "Ocupada" e vibra de leve, na posição (px). */
   | { type: 'seatUnavailableTapped'; seatId: string; x: number; y: number }
-  | { type: 'viewCaptured'; requestId: string; imageDataUrl: string | null }
+  /** Foto da vista; `marks`: marcas de orientação na foto (frações 0..1), como o túnel dos jogadores. */
+  | { type: 'viewCaptured'; requestId: string; imageDataUrl: string | null; marks?: ViewMark[] }
+  /** Marcas de orientação na vista do lugar aberta (frações da tela), com a câmera parada. */
+  | { type: 'viewMarks'; items: ViewMark[] }
   | { type: 'seatViewOpened'; kind: 'seat' | 'box'; id: string }
   | { type: 'seatViewClosed' }
   | { type: 'perf'; fps: number; drawCalls: number; triangles: number }

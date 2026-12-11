@@ -165,6 +165,13 @@ export const StadiumSpecSchema = z.object({
       depth: z.number().positive(),
     }),
     benches: z.array(z.object({ u: z.number(), v: z.number(), length: z.number().positive() })),
+    /**
+     * Túnel de entrada dos jogadores: boca na parede da frente da arquibancada (u, v em metros),
+     * largura e de onde veio. Marcado na vista do lugar para orientar quem compra.
+     */
+    tunnel: z
+      .object({ u: z.number(), v: z.number(), width: z.number().positive(), ...Provenance })
+      .optional(),
     ...Provenance,
   }),
   /** Borda frontal da arquibancada inferior (parede do fosso / placas). */

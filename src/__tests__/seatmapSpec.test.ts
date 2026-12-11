@@ -180,3 +180,15 @@ describe('perfis de qualidade (celular)', () => {
     expect(QUALITY.baixo.post).toBe(false);
   });
 });
+
+describe('túnel dos jogadores', () => {
+  it('tem posição, fonte e confiança (nada inventado sem marca)', () => {
+    const t = maracana.pitch.tunnel!;
+    expect(t).toBeDefined();
+    expect(t.source).toContain('manual2019');
+    expect(['confirmado', 'fonte_unica', 'estimado']).toContain(t.confidence);
+    // no meio-campo, na lateral (fora das quatro linhas)
+    expect(Math.abs(t.u)).toBeLessThan(5);
+    expect(Math.abs(t.v)).toBeGreaterThan(maracana.pitch.width / 2);
+  });
+});
