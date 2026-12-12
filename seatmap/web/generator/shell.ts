@@ -106,7 +106,12 @@ export function outerEnvelope(spec: StadiumSpec, layout: StadiumLayout): Envelop
   };
   const w = spec.rim.width;
   const rimOuter = (phi: number) => at(r, phi) + w;
-  const rimHeight = (phi: number) => at(h, phi) + 1.1;
+  // anel na mesma altura em toda a volta (a do topo mais alto da arquibancada), como a fachada de
+  // verdade: onde um trecho do anel de cima é mais baixo (as cativas, por exemplo), a parede de
+  // fechamento sobe do fundo dele até o anel e não sobra céu aparecendo pela arquibancada
+  let hTop = 0;
+  for (let i = 0; i < N; i++) hTop = Math.max(hTop, h[i]!);
+  const rimHeight = (_phi: number) => hTop + 1.1;
   const base = (phi: number) => rimOuter(phi) + spec.rim.exterior.batter * rimHeight(phi);
   let maxRadius = 0;
   for (let i = 0; i < N; i++) maxRadius = Math.max(maxRadius, base(i * STEP));

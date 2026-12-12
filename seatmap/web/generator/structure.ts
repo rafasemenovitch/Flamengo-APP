@@ -147,8 +147,9 @@ export function buildStructure(spec: StadiumSpec, layout: StadiumLayout): Struct
     const bx = spec.boxes.find((b) => b.id === boxId);
     if (!bx) return null;
     const mid = spanAt(bx.span, 0.5);
-    // olho perto do vidro e acima da mureta (as poltronas do camarote são altas)
-    const r = layout.front(bx.ring.tierId, mid) + bx.ring.offset + 0.9;
+    // olho rente ao vidro e acima da mureta, como quem chega na frente do camarote para ver o
+    // campo: as divisórias laterais ficam fora do quadro (atrás, elas cortavam a vista)
+    const r = layout.front(bx.ring.tierId, mid) + bx.ring.offset + 0.08;
     return { eye: polarWorld(mid, r, bx.floor + 1.45), target: new THREE.Vector3(0, 0, 0) };
   };
   return { group, glass, boxes, highlightBox, boxEye, interior: backMat };

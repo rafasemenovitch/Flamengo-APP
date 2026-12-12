@@ -1,7 +1,15 @@
 # Como pôr outro estádio no mapa de compra
 
-O mapa de compra (cena 3D em `seatmap/web/`, serviço em `src/services/seatmap/`) não conhece nenhum
-estádio pelo nome: tudo sai da **especificação** do estádio. Para um estádio novo (Morumbis, por
+A compra usa o mapa do estádio (MapLibre, o mesmo do mapa de orientação) com as áreas de venda e as
+cadeiras por cima, e a cena 3D (`seatmap/web/`) só para a vista do lugar. Nada disso conhece um
+estádio pelo nome: tudo sai da **especificação** do estádio e dos dados do mapa dele.
+
+## 0. Dados do mapa do estádio
+
+O mapa da compra precisa dos mesmos dados do mapa de orientação: `assets/stadiums/<id>/venue.json`
+(centro, rumo do campo), `stadium.geojson` (gramado, esplanada, fachada, rampas) e `gates.geojson`
+(portões), gerados por `npm run map:data` (ver `docs/maracana/`). A partida acha os dados pelo id do
+local (`services.venueMap.getStadiumData(match.venue.id)`). Para um estádio novo (Morumbis, por
 exemplo), não se mexe no gerador; escrevem-se dados. A prova está em `assets/stadiums/_teste/`, um
 estádio retangular inventado que sai do mesmo gerador (`screens/fase-8/01-estadio-de-teste.jpg`).
 
@@ -10,7 +18,9 @@ estádio retangular inventado que sai do mesmo gerador (`screens/fase-8/01-estad
 Formato e regras: `src/services/seatmap/schema.ts` (zod). O mais simples é copiar a do `_teste`.
 
 - **Referencial:** metros, origem no centro do gramado, `bearing` (rumo do eixo maior do campo),
-  `latitude`/`longitude` (posição do sol pelo horário do jogo).
+  `latitude`/`longitude`. **Os três têm de ser iguais ao `venue.json`** (centro e `pitchBearing`):
+  é isso que põe cada bloco e cada cadeira no ponto exato do mapa (`seatmapGeo.test.ts` confere no
+  Maracanã; acrescente o estádio novo ao teste).
 - **`sides`:** os lados por ângulo (Norte, Leste...).
 - **`pitch`, `bowl`, `tiers`:** gramado, contorno e anéis de arquibancada (fileiras, profundidade,
   altura, inclinação, corredores). Cada anel tem `source` e `confidence`.
@@ -19,6 +29,7 @@ Formato e regras: `src/services/seatmap/schema.ts` (zod). O mais simples é copi
 - **`blocks`:** faixa angular, número de cadeiras (a contagem oficial manda: o gerador ajusta a
   geometria para dar exatamente esse número), numeração e cadeiras especiais.
 - **`boxes`:** camarotes, se houver. **`visitorPresets`:** que setores são da visitante.
+- **`pitch.tunnel`:** a boca do túnel dos jogadores, com fonte (aparece marcada na vista do lugar).
 - Toda posição sem fonte fica `confidence: "estimado"`; divergências vão para o `SOURCES.md` do
   estádio. Nunca inventar contagem.
 
@@ -52,5 +63,6 @@ Sem vizinhança, a cena usa um chão neutro até o horizonte, com o mesmo céu e
   não cita estádio nenhum).
 - `npm run seat:dev` e abrir `seatmap/dev/index.html?stadium=<id>`; prints com
   `npm run seat:shots -- <fase>` (página de dev, com a placa de vídeo).
-- Conferir no app (Expo Go): estádio de cima, setores marcados com nome, pinça até a cadeira, card,
+- Conferir no app (Expo Go): estádio em 3D com os setores à venda marcados e nomeados; setor de lugar
+  marcado plano com blocos e cadeiras; pinça até a cadeira; card com a vista; compra pela lista;
   reserva e compra.
