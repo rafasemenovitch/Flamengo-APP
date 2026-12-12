@@ -1,42 +1,90 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
-import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useIsFocused, useNavigation } from '@react-navigation/native';
+import { useCallback, useState } from 'react';
+import { Linking, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import {
   Button,
   ErrorState,
-  ProgressBar,
   Screen,
   SectionTitle,
   Skeleton,
   Text,
   TreatedImage,
   useTheme,
-  withAlpha,
 } from '@/design-system';
 import { NewsRow } from '@/features/shared/ContentCards';
 import { useAsync } from '@/hooks/useAsync';
 import type { RootScreenProps } from '@/navigation/types';
 import { services } from '@/services';
+import { youtubeUrl } from '@/services/flatv/catalog';
+import type { Video } from '@/types/content';
 import { formatCompact, formatDuration, formatRelative } from '@/utils/format';
+import { YouTubePlayer } from './YouTubePlayer';
 
-/** FlaTV. Sem vídeos oficiais: o "player" simula a reprodução sobre a imagem. */
+function VideoPlayback({ video }: { video: Video }) {
+  const { colors, layout } = useTheme();
+  const { width } = useWindowDimensions();
+  const focused = useIsFocused();
+  const [failed, setFailed] = useState(false);
+  const [linkError, setLinkError] = useState(false);
+  const fail = useCallback(() => setFailed(true), []);
+  const showPlayer = video.youtubeId && video.embeddable !== false && !failed;
+  async function openYouTube() {
+    if (!video.youtubeId) return;
+    try {
+      await Linking.openURL(youtubeUrl(video.youtubeId));
+      setLinkError(false);
+    } catch {
+      setLinkError(true);
+    }
+  }
+  return (
+    <>
+      <View style={{ height: Math.max(200, (Math.min(width, layout.maxContentWidth) * 9) / 16) }}>
+        {showPlayer && focused ? (
+          <YouTubePlayer videoId={video.youtubeId!} onError={fail} />
+        ) : (
+          <TreatedImage imageKey={video.imageKey} uri={video.thumbnailUrl} aspect="video" style={{ flex: 1 }}>
+            <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
+              <Ionicons name="play" size={48} color={colors.inkOnRed} />
+            </View>
+          </TreatedImage>
+        )}
+      </View>
+      {video.youtubeId ? (
+        <View style={{ paddingHorizontal: layout.gutter, paddingTop: 16, gap: 8 }}>
+          {(failed || video.embeddable === false) && (
+            <Text variant="bodyS" tone="secondary">
+              Não foi possível reproduzir aqui. Assista pelo YouTube.
+            </Text>
+          )}
+          <Button label="Abrir no YouTube" variant="secondary" icon="logo-youtube" onPress={openYouTube} />
+          {failed && (
+            <Button label="Tentar no app novamente" variant="link" onPress={() => setFailed(false)} />
+          )}
+          {linkError && (
+            <Text variant="bodyS" tone="secondary">
+              Não foi possível abrir o YouTube. Tente novamente.
+            </Text>
+          )}
+        </View>
+      ) : (
+        <View style={{ paddingHorizontal: layout.gutter, paddingTop: 16 }}>
+          <Text variant="bodyS" tone="secondary">
+            Vídeo demonstrativo. A reprodução não está disponível.
+          </Text>
+        </View>
+      )}
+    </>
+  );
+}
+
 export function VideoDetailScreen({ route }: RootScreenProps<'VideoDetail'>) {
   const navigation = useNavigation();
-  const { colors, layout } = useTheme();
+  const { layout } = useTheme();
   const q = useAsync(() => services.flatv.getVideo(route.params.videoId), [route.params.videoId]);
   const more = useAsync(() => services.flatv.getVideos());
-  const [playing, setPlaying] = useState(false);
-  const [pos, setPos] = useState(0);
-  const timer = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
-
-  useEffect(() => {
-    if (!playing || !q.data) return;
-    timer.current = setInterval(() => setPos((p) => (p + 1 >= q.data!.durationSec ? 0 : p + 1)), 1000);
-    return () => clearInterval(timer.current);
-  }, [playing, q.data]);
-
   if (q.loading)
     return (
       <Screen title="FlaTV">
@@ -46,36 +94,13 @@ export function VideoDetailScreen({ route }: RootScreenProps<'VideoDetail'>) {
   if (q.error || !q.data)
     return (
       <Screen title="FlaTV" scroll={false}>
-        <ErrorState onRetry={q.reload} />
+        <ErrorState message="Este vídeo pode estar indisponível. Tente novamente." onRetry={q.reload} />
       </Screen>
     );
   const v = q.data;
-
   return (
     <Screen title="FlaTV">
-      <Pressable
-        onPress={() => setPlaying((p) => !p)}
-        accessibilityRole="button"
-        accessibilityLabel={playing ? 'Pausar' : 'Reproduzir'}
-      >
-        <TreatedImage imageKey={v.imageKey} aspect="video" overlay style={{ aspectRatio: 16 / 9 }}>
-          <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
-            <Ionicons name={playing ? 'pause' : 'play'} size={48} color={colors.inkOnRed} />
-          </View>
-          <View style={{ position: 'absolute', left: 16, right: 16, bottom: 12, gap: 6 }}>
-            <ProgressBar
-              value={pos / v.durationSec}
-              height={3}
-              color={colors.accent}
-              track={withAlpha(colors.inkOnRed, 0.25)}
-            />
-            <Text variant="labelM" tone="onMedia">
-              {formatDuration(pos)} / {formatDuration(v.durationSec)}
-            </Text>
-          </View>
-        </TreatedImage>
-      </Pressable>
-
+      <VideoPlayback key={v.id} video={v} />
       <View style={{ paddingHorizontal: layout.gutter, paddingTop: 24, gap: 12 }}>
         {v.membersOnly && (
           <Text variant="overline" tone="brand">
@@ -84,7 +109,8 @@ export function VideoDetailScreen({ route }: RootScreenProps<'VideoDetail'>) {
         )}
         <Text variant="displayM">{v.title}</Text>
         <Text variant="bodyS" tone="tertiary">
-          {formatCompact(v.views)} visualizações · {formatRelative(v.publishedAt)}
+          {v.views > 0 ? `${formatCompact(v.views)} visualizações · ` : ''}
+          {formatRelative(v.publishedAt)}
         </Text>
         {v.matchId && (
           <Button
@@ -94,9 +120,9 @@ export function VideoDetailScreen({ route }: RootScreenProps<'VideoDetail'>) {
           />
         )}
       </View>
-
       <View style={{ marginTop: 32 }}>
         <SectionTitle title="A seguir" />
+        {more.error && <ErrorState compact onRetry={more.reload} />}
         {more.data
           ?.filter((x) => x.id !== v.id)
           .slice(0, 4)
@@ -106,7 +132,8 @@ export function VideoDetailScreen({ route }: RootScreenProps<'VideoDetail'>) {
               video
               title={x.title}
               imageKey={x.imageKey}
-              meta={formatDuration(x.durationSec)}
+              imageUri={x.thumbnailUrl}
+              meta={x.durationSec > 0 ? formatDuration(x.durationSec) : 'FlaTV'}
               onPress={() =>
                 navigation.navigate({
                   name: 'VideoDetail',

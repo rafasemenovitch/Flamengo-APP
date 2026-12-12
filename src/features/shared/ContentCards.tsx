@@ -88,6 +88,7 @@ export function NewsLead({ article, onPress }: { article: NewsArticle; onPress: 
 export function NewsRow({
   title,
   imageKey,
+  imageUri,
   meta,
   reason,
   onPress,
@@ -95,6 +96,7 @@ export function NewsRow({
 }: {
   title: string;
   imageKey: string;
+  imageUri?: string;
   meta: string;
   reason?: string;
   onPress: () => void;
@@ -116,6 +118,7 @@ export function NewsRow({
     >
       <TreatedImage
         imageKey={imageKey}
+        uri={imageUri}
         aspect="square"
         style={{ width: 72, height: 72, borderRadius: radius.s }}
       >
@@ -151,32 +154,35 @@ export function VideoTile({
   return (
     <PressableScale
       onPress={onPress}
-      accessibilityLabel={`Vídeo: ${video.title}, ${formatDuration(video.durationSec)}`}
+      accessibilityLabel={`Vídeo: ${video.title}${video.durationSec > 0 ? `, ${formatDuration(video.durationSec)}` : ''}`}
       style={{ width, gap: 8 }}
     >
       <TreatedImage
         imageKey={video.imageKey}
+        uri={video.thumbnailUrl}
         aspect="video"
         style={{ width, height: (width * 158) / 280, borderRadius: radius.l }}
       >
         <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
           <Ionicons name="play" size={32} color={colors.inkOnRed} />
         </View>
-        <View
-          style={{
-            position: 'absolute',
-            right: 8,
-            bottom: 8,
-            backgroundColor: withAlpha(colors.bgCanvas, 0.7),
-            borderRadius: 6,
-            paddingHorizontal: 6,
-            paddingVertical: 2,
-          }}
-        >
-          <Text variant="labelM" tone="onMedia">
-            {formatDuration(video.durationSec)}
-          </Text>
-        </View>
+        {video.durationSec > 0 && (
+          <View
+            style={{
+              position: 'absolute',
+              right: 8,
+              bottom: 8,
+              backgroundColor: withAlpha(colors.bgCanvas, 0.7),
+              borderRadius: 6,
+              paddingHorizontal: 6,
+              paddingVertical: 2,
+            }}
+          >
+            <Text variant="labelM" tone="onMedia">
+              {formatDuration(video.durationSec)}
+            </Text>
+          </View>
+        )}
       </TreatedImage>
       <Text variant="titleS" numberOfLines={2}>
         {video.title}
@@ -235,7 +241,8 @@ export function VideoCard({
     <View style={{ gap: 4 }}>
       <VideoTile video={video} onPress={onPress} width={320} />
       <Text variant="bodyS" tone="tertiary">
-        {reason ?? `${formatCompact(video.views)} visualizações · ${formatRelative(video.publishedAt)}`}
+        {reason ??
+          `${video.views > 0 ? `${formatCompact(video.views)} visualizações · ` : ''}${formatRelative(video.publishedAt)}`}
       </Text>
     </View>
   );

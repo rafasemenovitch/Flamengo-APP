@@ -16,6 +16,7 @@ import { useAsync } from '@/hooks/useAsync';
 import type { RootScreenProps } from '@/navigation/types';
 import { services } from '@/services';
 import { useAppState } from '@/state/AppStateProvider';
+import { useFootballVersion } from '@/state/football';
 import { formatDuration, formatFullDate } from '@/utils/format';
 
 function age(birth: string) {
@@ -30,9 +31,10 @@ export function PlayerProfileScreen({ route }: RootScreenProps<'PlayerProfile'>)
   const navigation = useNavigation();
   const { spacing, layout, radius } = useTheme();
   const { profile, toggleFavoritePlayer } = useAppState();
+  const footballVersion = useFootballVersion();
   const q = useAsync(() => services.matches.getPlayer(route.params.playerId), [route.params.playerId]);
   const news = useAsync(() => services.news.getLatest(50));
-  const videos = useAsync(() => services.flatv.getVideos());
+  const videos = useAsync(() => services.flatv.getVideos(), [footballVersion]);
   const p = q.data;
 
   if (q.loading)
@@ -166,7 +168,8 @@ export function PlayerProfileScreen({ route }: RootScreenProps<'PlayerProfile'>)
               video
               title={v.title}
               imageKey={v.imageKey}
-              meta={formatDuration(v.durationSec)}
+              imageUri={v.thumbnailUrl}
+              meta={v.durationSec > 0 ? formatDuration(v.durationSec) : 'FlaTV'}
               onPress={() => navigation.navigate('VideoDetail', { videoId: v.id })}
             />
           ))}

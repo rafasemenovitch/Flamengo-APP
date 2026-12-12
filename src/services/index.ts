@@ -9,6 +9,7 @@
 import type { Services } from './adapters';
 import { createLiveServices } from './live';
 import { createMockServices } from './mock';
+import { realFlaTV } from './flatv';
 
 export type DataSource = 'demo' | 'live';
 
@@ -16,7 +17,8 @@ export const DATA_SOURCE: DataSource = process.env.EXPO_PUBLIC_DATA_SOURCE === '
 
 export const IS_DEMO = DATA_SOURCE === 'demo';
 
-export const services: Services = IS_DEMO ? createMockServices() : createLiveServices();
+const base = IS_DEMO ? createMockServices() : createLiveServices();
+export const services: Services = { ...base, ...realFlaTV((id) => base.flatv.getVideo(id)) };
 
 export type * from './adapters';
 export {

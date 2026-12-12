@@ -20,6 +20,7 @@ import { useDemoScenario, useLiveMatch } from '@/hooks/useMatch';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
 import { services } from '@/services';
 import { useAppState } from '@/state/AppStateProvider';
+import { useFootballVersion } from '@/state/football';
 import { formatDuration, formatRelative } from '@/utils/format';
 import { HeroMatchCard } from './HeroMatchCard';
 import { useWelcomePopup } from './useWelcomePopup';
@@ -65,6 +66,7 @@ export function HomeScreen() {
   const navigation = useNavigation();
   const { layout } = useTheme();
   const { profile } = useAppState();
+  const footballVersion = useFootballVersion();
   const [scenario, setScenario] = useDemoScenario();
   const [demoPanel, setDemoPanel] = useState(false);
 
@@ -82,7 +84,7 @@ export function HomeScreen() {
         favoritePlayerIds: profile?.favoritePlayerIds ?? [],
         interests: profile?.interests ?? [],
       }),
-    [profile?.favoritePlayerIds.join(','), profile?.interests.join(',')]
+    [profile?.favoritePlayerIds.join(','), profile?.interests.join(','), footballVersion]
   );
 
   const match = featured.data;
@@ -204,7 +206,9 @@ export function HomeScreen() {
 
       <Reveal index={5} style={{ marginTop: 48 }}>
         <SectionTitle title="Para você" />
-        {forYou.loading ? (
+        {forYou.error ? (
+          <ErrorState compact onRetry={forYou.reload} />
+        ) : forYou.loading ? (
           <View style={{ paddingHorizontal: layout.gutter }}>
             <Skeleton height={72} radius={8} />
           </View>
@@ -226,6 +230,7 @@ export function HomeScreen() {
                   video
                   title={r.item.title}
                   imageKey={r.item.imageKey}
+                  imageUri={r.item.thumbnailUrl}
                   meta={formatDuration(r.item.durationSec)}
                   reason={r.reason.charAt(0).toLowerCase() + r.reason.slice(1)}
                   onPress={() => navigation.navigate('VideoDetail', { videoId: r.item.id })}

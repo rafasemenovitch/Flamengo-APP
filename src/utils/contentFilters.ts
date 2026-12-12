@@ -29,11 +29,13 @@ export function filterContent<
     .filter((i) => new Date(i.publishedAt).getTime() >= since)
     .filter((i) => q.category === 'todas' || i.category === q.category)
     .filter((i) =>
-      i.durationSec === undefined || q.duration === 'qualquer'
+      q.duration === 'qualquer'
         ? true
-        : q.duration === 'curtos'
-          ? i.durationSec <= 300
-          : i.durationSec > 300
+        : !i.durationSec || i.durationSec < 0
+          ? false
+          : q.duration === 'curtos'
+            ? i.durationSec <= 300
+            : i.durationSec > 300
     )
     .sort((a, b) =>
       q.sort === 'recentes'

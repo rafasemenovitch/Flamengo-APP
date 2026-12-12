@@ -20,7 +20,7 @@ export interface Video {
   title: string;
   description: string;
   category: ContentCategory;
-  /** Duração em segundos. */
+  /** Duração em segundos; 0 quando a fonte não informa. */
   durationSec: number;
   publishedAt: string;
   imageKey: string;
@@ -30,6 +30,11 @@ export interface Video {
   membersOnly: boolean;
   /** Vídeo ligado a uma partida (melhores momentos). */
   matchId?: string;
+  /** Metadados oficiais da FlaTV; ausentes apenas em conteúdo legado demonstrativo. */
+  youtubeId?: string;
+  thumbnailUrl?: string;
+  channelTitle?: string;
+  embeddable?: boolean;
 }
 
 /** Item do "Para você": notícia ou vídeo com o motivo da recomendação. */

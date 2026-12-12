@@ -142,6 +142,8 @@ function hashKey(key: string) {
 export interface TreatedImageProps {
   /** Chave de conteúdo (ex.: 'news-1'); escolhe a foto registrada ou um placeholder estável. */
   imageKey: string;
+  /** Miniatura original remota, sem o tratamento das fotos do acervo. */
+  uri?: string;
   aspect?: PhotoAspect;
   /** Degradê de leitura da parte de baixo da foto. */
   overlay?: boolean;
@@ -153,10 +155,19 @@ export interface TreatedImageProps {
  * Foto com o tratamento "bandeirão" (duotone vermelho/preto, grão), aplicado
  * no arquivo por scripts/treat-images.py.
  */
-export function TreatedImage({ imageKey, aspect = 'wide', overlay, style, children }: TreatedImageProps) {
+export function TreatedImage({
+  imageKey,
+  uri,
+  aspect = 'wide',
+  overlay,
+  style,
+  children,
+}: TreatedImageProps) {
   const { colors } = useTheme();
+  const [failed, setFailed] = useState<string | null>(null);
   const list = placeholders[aspect];
-  const source = photos[imageKey] ?? list[hashKey(imageKey) % list.length]!;
+  const source =
+    uri && failed !== uri ? { uri } : (photos[imageKey] ?? list[hashKey(imageKey) % list.length]!);
   return (
     <View style={[styles.media, { backgroundColor: colors.bgRed }, style]}>
       <Image
@@ -164,6 +175,7 @@ export function TreatedImage({ imageKey, aspect = 'wide', overlay, style, childr
         style={StyleSheet.absoluteFill as StyleProp<ImageStyle>}
         resizeMode="cover"
         accessibilityIgnoresInvertColors
+        onError={uri ? () => setFailed(uri) : undefined}
       />
       {overlay && (
         <LinearGradient

@@ -17,6 +17,11 @@ describe('filtros da central de conteúdo', () => {
     expect(filterContent(items, { ...base, duration: 'curtos' }, now).map((i) => i.id)).toEqual(['a']);
     expect(filterContent(items, { ...base, duration: 'longos' }, now).map((i) => i.id)).toEqual(['b', 'c']);
   });
+  it('não apresenta duração desconhecida como vídeo curto', () => {
+    const unknown = [{ ...items[0]!, durationSec: 0 }];
+    expect(filterContent(unknown, { ...base, duration: 'curtos' }, now)).toEqual([]);
+    expect(filterContent(unknown, base, now)).toHaveLength(1);
+  });
   it('filtra por categoria e ordena', () => {
     expect(
       filterContent(items, { ...base, category: 'jogos', sort: 'antigos' }, now).map((i) => i.id)

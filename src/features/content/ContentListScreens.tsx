@@ -155,7 +155,8 @@ export function ContentHubScreen() {
                   onPress={() => navigation.navigate('VideoDetail', { videoId: v.id })}
                 />
                 <Text variant="bodyS" tone="tertiary">
-                  {CATEGORY_LABEL[v.category]} · {formatDuration(v.durationSec)} ·{' '}
+                  {CATEGORY_LABEL[v.category]} ·{' '}
+                  {v.durationSec > 0 ? `${formatDuration(v.durationSec)} · ` : ''}
                   {formatRelative(v.publishedAt)}
                 </Text>
               </View>
