@@ -15,7 +15,7 @@ import { useAsync } from '@/hooks/useAsync';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
 import { seatMapDemo, services } from '@/services';
 import { StadiumLayout } from '@/services/seatmap/layout';
-import { bestSeats, nearestGroup } from '@/services/seatmap/occupancy';
+import { bestSeats, nearestGroup, seatState } from '@/services/seatmap/occupancy';
 import type { Hold, MatchSeatMap } from '@/services/seatmap/SeatMapService';
 import { formatCurrency, formatMatchDate } from '@/utils/format';
 import { haptic } from '@/utils/haptics';
@@ -50,12 +50,15 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
   const demo = useSeatMapDemo();
   const demoKey = `${demo.scenario}|${demo.soldOutSector}|${demo.planId}`;
   const [purchases, setPurchases] = useState(0);
+  /** "Atualizar lugares": busca a ocupação de novo (outros podem ter comprado nesse meio tempo). */
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
   const data = useAsync(async () => {
     const [match, map] = await Promise.all([services.matches.getMatch(matchId), services.seatmap.getMatchSeatMap(matchId)]);
     // o mapa de compra é o do Modo Maracanã: mesmos dados do estádio
     const venue = await services.venueMap.getStadiumData(match.venue.id);
     return { match, map, venue };
-  }, [matchId, demoKey, purchases]);
+  }, [matchId, demoKey, purchases, refreshKey]);
   const face = useAsync(() => services.profile.getFaceEnrollment(), [purchases]);
 
   const map: MatchSeatMap | undefined = data.data?.map;
@@ -113,7 +116,7 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
   // a cena carregou e os dados chegaram: init (de novo quando os dados da demonstração mudam)
   useEffect(() => {
     if (!loaded || !map || !data.data) return;
-    const key = `${matchId}|${demoKey}|${purchases}|${scheme}`;
+    const key = `${matchId}|${demoKey}|${purchases}|${refreshKey}|${scheme}`;
     if (initSent.current === key) return;
     if (initSent.current) {
       scene.current?.send({ type: 'setOccupancy', occupancy: map.occupancy, sectorStates: map.sectorStates });
@@ -133,7 +136,34 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
       });
     }
     initSent.current = key;
-  }, [loaded, map, data.data, matchId, demoKey, purchases, scheme, demo.quality, reduceMotion]);
+  }, [loaded, map, data.data, matchId, demoKey, purchases, refreshKey, scheme, demo.quality, reduceMotion]);
+
+  /**
+   * "Atualizar lugares": busca a ocupação de novo, diz quantos foram vendidos desde a última vez e
+   * solta o lugar escolhido se ele acabou de ser vendido; depois o mapa e a lista se redesenham.
+   */
+  const refresh = async () => {
+    if (!map || !layout || refreshing) return;
+    haptic.select();
+    setRefreshing(true);
+    const free = (m: MatchSeatMap) => Object.values(m.availability.sectors).reduce((n, x) => n + (x?.free ?? 0), 0);
+    try {
+      const fresh = await services.seatmap.getMatchSeatMap(matchId, { refresh: true });
+      const sold = Math.max(0, free(map) - free(fresh));
+      const mineGone = mode.kind === 'seat' && mode.seatIds.some((id) => seatState(layout, fresh.availability, fresh.spec, id) !== 0);
+      if (mineGone) {
+        haptic.error();
+        scene.current?.send({ type: 'clearSelection' });
+        setMode({ kind: 'browse' });
+        setNotice('Esse lugar acabou de ser vendido. Escolha outro.');
+      } else setNotice(sold ? `Lugares atualizados · ${sold.toLocaleString('pt-BR')} vendidos desde a última vez` : 'Lugares atualizados · nada mudou');
+      setRefreshKey((k) => k + 1);
+    } catch {
+      setNotice('Não deu para atualizar agora. Tente de novo.');
+    } finally {
+      setRefreshing(false);
+    }
+  };
   // a cena 3D da vista: mesmos dados da partida (sem o mapa)
   useEffect(() => {
     if (!loaded3d || !map || !data.data || init3d.current) return;
@@ -813,6 +843,17 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
               {matchLine}
             </Text>
           </View>
+          <Pressable
+            onPress={() => void refresh()}
+            disabled={refreshing}
+            accessibilityRole="button"
+            accessibilityLabel="Atualizar lugares"
+            accessibilityHint="Busca de novo quais lugares ainda estão livres"
+            hitSlop={6}
+            style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center', opacity: refreshing ? 0.4 : 1 }}
+          >
+            <Ionicons name="refresh" size={21} color={colors.inkPrimary} />
+          </Pressable>
           <DemoBadge />
         </View>
       </SafeAreaView>
@@ -886,6 +927,9 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
           onQuantity={setQuantity}
           onClose={() => setListOpen(false)}
           matchLine={matchLine}
+          onRefresh={() => void refresh()}
+          refreshing={refreshing}
+          notice={notice}
           onPickSeat={pickFromList}
           onPickSector={holdSector}
           onPickBox={pickBoxFromList}

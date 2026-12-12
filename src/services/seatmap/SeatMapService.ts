@@ -61,8 +61,12 @@ export interface PurchaseOptions {
 }
 
 export interface SeatMapService {
-  /** Tudo o que o mapa precisa para a partida: especificação, ocupação, estados e preços do plano. */
-  getMatchSeatMap(matchId: string): Promise<MatchSeatMap>;
+  /**
+   * Tudo o que o mapa precisa para a partida: especificação, ocupação, estados e preços do plano.
+   * `refresh`: busca a ocupação de novo (o torcedor pediu "Atualizar lugares": outros podem ter
+   * comprado enquanto ele olhava).
+   */
+  getMatchSeatMap(matchId: string, options?: { refresh?: boolean }): Promise<MatchSeatMap>;
   /** Reserva temporária (10 min). Falha se algum lugar deixou de estar livre. */
   holdSeats(matchId: string, sectorId: string, seatIds: string[], quantity: number, boxId?: string): Promise<Hold>;
   releaseHold(holdId: string): Promise<void>;

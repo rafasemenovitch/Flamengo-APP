@@ -69,6 +69,18 @@ describe('mapa de compra (demonstração)', () => {
     expect(free).toBeGreaterThan(0);
   });
 
+  it('"Atualizar lugares" traz a ocupação de agora: outros compraram e nada vendido volta a ficar livre', async () => {
+    const { seatmap } = setup();
+    const before = await seatmap.getMatchSeatMap(HOME);
+    const after = await seatmap.getMatchSeatMap(HOME, { refresh: true });
+    const free = (m: typeof before) => Object.values(m.availability.sectors).reduce((n, x) => n + (x?.free ?? 0), 0);
+    expect(free(after)).toBeLessThan(free(before));
+    for (const [id, st] of Object.entries(before.availability.blocks)) {
+      const now = after.availability.blocks[id]!;
+      for (let i = 0; i < st.length; i++) if (st[i] !== 0) expect(now[i]).not.toBe(0);
+    }
+  });
+
   it('jogo fora de casa não tem mapa (o app volta para a compra antiga)', async () => {
     const { seatmap } = setup();
     await expect(seatmap.getMatchSeatMap(AWAY)).rejects.toMatchObject({ name: 'SeatMapUnavailableError' });

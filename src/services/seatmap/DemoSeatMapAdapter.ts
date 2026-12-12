@@ -26,8 +26,34 @@ const layoutOf = (spec: StadiumSpec) => {
 
 export function createDemoSeatMapService(deps: { matches: MatchesService; tickets: TicketsService }): SeatMapService {
   const holds = new Map<string, Hold>();
-  /** Lugares comprados nesta sessão, por partida. */
+  /** Lugares comprados nesta sessão, por partida (por este torcedor e pelos "outros" simulados). */
   const taken = new Map<string, Set<string>>();
+  /** Quantas vezes o torcedor atualizou cada partida (semente das vendas simuladas). */
+  const refreshes = new Map<string, number>();
+
+  /**
+   * Demonstração de "Atualizar lugares": a cada atualização, outros torcedores compram alguns
+   * lugares livres dos setores de lugar marcado (~1% em cada bloco, determinístico pela contagem).
+   * Com a bilheteria de verdade, a ocupação nova vem do servidor.
+   */
+  async function othersBuy(matchId: string) {
+    const n = (refreshes.get(matchId) ?? 0) + 1;
+    refreshes.set(matchId, n);
+    const data = await load(matchId);
+    const layout = layoutOf(data.spec);
+    const set = taken.get(matchId) ?? new Set<string>();
+    const marked = new Set(data.spec.sectors.filter((s) => s.seatingRule === 'assentoMarcado' && data.sectorStates[s.id] === 0).map((s) => s.id));
+    for (const b of data.spec.blocks.filter((x) => marked.has(x.sectorId))) {
+      const st = data.availability.blocks[b.id]!;
+      layout.seats(b).forEach((seat, i) => {
+        if (st[i] !== 0) return;
+        let h = n * 2654435761;
+        for (const ch of seat.id) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+        if (((h >>> 0) % 1000) < 10) set.add(seat.id);
+      });
+    }
+    taken.set(matchId, set);
+  }
 
   const planPrice = (commerceId: string | undefined, sectorKind: string): SectorPrice => {
     const member = demoMember.get();
@@ -84,7 +110,10 @@ export function createDemoSeatMapService(deps: { matches: MatchesService; ticket
   }
 
   return {
-    getMatchSeatMap: async (matchId) => delay(await load(matchId), 250),
+    getMatchSeatMap: async (matchId, options) => {
+      if (options?.refresh) await othersBuy(matchId);
+      return delay(await load(matchId), 250);
+    },
 
     async holdSeats(matchId, sectorId, seatIds, quantity, boxId) {
       const data = await load(matchId);

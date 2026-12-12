@@ -54,6 +54,9 @@ export function SeatList({
   matchLine,
   onQuantity,
   onClose,
+  onRefresh,
+  refreshing,
+  notice,
   onPickSeat,
   onPickSector,
   onPickBox,
@@ -66,6 +69,11 @@ export function SeatList({
   matchLine: string;
   onQuantity: (n: number) => void;
   onClose: () => void;
+  /** "Atualizar lugares": a ocupação de novo (outros podem ter comprado). */
+  onRefresh: () => void;
+  refreshing: boolean;
+  /** Resultado da última atualização ("Lugares atualizados · 12 vendidos..."). */
+  notice?: string | null;
   /** Cadeira escolhida (setor com lugar marcado): o app completa o grupo e abre o card. */
   onPickSeat: (seatId: string) => void;
   /** Setor livre: segue para a reserva da quantidade. */
@@ -142,7 +150,23 @@ export function SeatList({
               {matchLine}
             </Text>
           </View>
+          <Pressable
+            onPress={onRefresh}
+            disabled={refreshing}
+            accessibilityRole="button"
+            accessibilityLabel="Atualizar lugares"
+            accessibilityHint="Busca de novo quais lugares ainda estão livres"
+            hitSlop={6}
+            style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center', opacity: refreshing ? 0.4 : 1 }}
+          >
+            <Ionicons name="refresh" size={21} color={colors.inkPrimary} />
+          </Pressable>
         </View>
+        {notice ? (
+          <Text variant="bodyS" tone="secondary" accessibilityLiveRegion="polite" style={{ paddingHorizontal: L.gutter, paddingVertical: 8, borderBottomWidth: 1, borderColor: colors.lineHairline }}>
+            {notice}
+          </Text>
+        ) : null}
         {body}
       </SafeAreaView>
     </Modal>
@@ -488,7 +512,10 @@ function BlockStep({
       .map(([, list]) => list.sort((a, b) => frame([a.seat.u, a.seat.v])[0] - frame([b.seat.u, b.seat.v])[0]));
   }, [layout, block, data]);
   const free = rows.reduce((n, r) => n + r.filter((x) => x.state === 0).length, 0);
-  const mine = new Set(chosen.map((x) => x.id));
+  // depois de "Atualizar lugares", uma cadeira escolhida pode ter sido vendida: a escolha some
+  const freeIds = new Set(rows.flatMap((r) => r.filter((x) => x.state === 0).map((x) => x.seat.id)));
+  const stillFree = chosen.every((x) => freeIds.has(x.id));
+  const mine = new Set(stillFree ? chosen.map((x) => x.id) : []);
   const price = data.prices[sector.id]?.plan ?? 0;
   const pick = (seat: SeatPlace) => {
     haptic.select();
@@ -496,7 +523,7 @@ function BlockStep({
     setChosen(group);
   };
   const CELL = 26;
-  const first = chosen[0];
+  const first = stillFree ? chosen[0] : undefined;
   return (
     <View style={{ flex: 1 }}>
       <View style={{ paddingHorizontal: L.gutter, paddingTop: 12, paddingBottom: 12, gap: 10, borderBottomWidth: 1, borderColor: colors.lineHairline }}>

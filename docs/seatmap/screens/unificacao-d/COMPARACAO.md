@@ -31,3 +31,16 @@ usam as mesmas cores do mapa (`AREA_MAP`, `SEAT_MAP`) e as fontes do app.
 
 Cada cadeira, bloco e setor tem rótulo para leitor de tela ("Fila O, cadeira 7, livre"); com o
 leitor de tela ligado a lista abre sozinha (fase 7).
+
+## Atualizar lugares (pedido depois da fase D)
+
+Outra pessoa pode comprar enquanto você olha. O ícone de atualizar, no topo do mapa e da lista,
+busca a ocupação de novo (`getMatchSeatMap(…, { refresh: true })`):
+
+- o mapa e a lista se redesenham com os lugares de agora (11, 12: Oeste Inferior de 960 para 953 livres);
+- o aviso diz quantos foram vendidos desde a última vez (13: também dentro da lista);
+- se o lugar escolhido acabou de ser vendido, o card fecha com "Esse lugar acabou de ser vendido.
+  Escolha outro." (na grade da lista, a escolha some);
+- na demonstração, cada atualização simula outros torcedores comprando ~1% dos lugares livres dos
+  setores de lugar marcado; com a bilheteria de verdade, a ocupação vem do servidor. Teste: depois de
+  atualizar há menos livres, e nada vendido volta a ficar livre.
