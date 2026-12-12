@@ -52,7 +52,13 @@ export function createDemoSeatMapService(deps: { matches: MatchesService; ticket
     const classic = CLASSIC_OPPONENTS.some((c) => opponent.includes(c));
     const soldOut = demo.soldOutSector ? [demo.soldOutSector] : [];
     const occupancy = { matchId, scenario: demo.scenario, soldOut, classic, taken: [...(taken.get(matchId) ?? [])] };
-    const availability = applyTaken(spec, layout, generateAvailability(spec, layout, occupancy), occupancy.taken);
+    const computed = applyTaken(spec, layout, generateAvailability(spec, layout, occupancy), occupancy.taken);
+    // a cópia de "rede" do modo demonstração (JSON) transformaria Uint8Array em objeto sem tamanho:
+    // a ocupação de cada bloco sai como lista comum (o índice continua sendo o da cadeira no layout)
+    const availability = {
+      ...computed,
+      blocks: Object.fromEntries(Object.entries(computed.blocks).map(([k, v]) => [k, Array.from(v)])) as unknown as typeof computed.blocks,
+    };
     // visitante: Sul inteiro em clássico; senão, Sul níveis 2 e 5
     const visitor = new Set(spec.visitorPresets[classic ? 'sul-inteiro' : spec.defaultVisitorPreset]?.sectorIds ?? []);
     const sectorStates: Record<string, SaleState> = {};

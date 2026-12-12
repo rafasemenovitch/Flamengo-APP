@@ -169,3 +169,20 @@ export function centerOf(features: { geometry: { type: string; coordinates: unkn
       }
   return [x / Math.max(1, n), y / Math.max(1, n)];
 }
+
+/**
+ * As mesmas áreas de venda, em metros (u, v) no referencial do gramado: para os desenhos da compra
+ * pela lista (sem mapa, sem internet).
+ */
+export function saleAreasPlan(spec: StadiumSpec, layout = new StadiumLayout(spec)) {
+  const geo = geoFrame(spec);
+  const fc = saleAreas(spec, layout);
+  return fc.features.map((f) => ({
+    properties: f.properties,
+    kind: String(f.properties.kind),
+    points:
+      f.geometry.type === 'Polygon'
+        ? (f.geometry.coordinates[0] as LngLat[]).map((c) => geo.toUV(c))
+        : [geo.toUV(f.geometry.coordinates as LngLat)],
+  }));
+}

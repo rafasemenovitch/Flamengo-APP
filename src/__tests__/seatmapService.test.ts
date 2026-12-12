@@ -58,6 +58,17 @@ describe('mapa de compra (demonstração)', () => {
     expect(avulso.planName).toBeNull();
   });
 
+  it('a ocupação de cada bloco chega ao app como lista (a cópia de rede da demonstração não a estraga)', async () => {
+    const { seatmap } = setup();
+    const data = await seatmap.getMatchSeatMap(HOME);
+    const b = data.spec.blocks.find((x) => x.id === '104')!;
+    const st = data.availability.blocks[b.id]!;
+    expect(st.length).toBe(b.seats);
+    let free = 0;
+    for (let i = 0; i < st.length; i++) if (st[i] === 0) free++;
+    expect(free).toBeGreaterThan(0);
+  });
+
   it('jogo fora de casa não tem mapa (o app volta para a compra antiga)', async () => {
     const { seatmap } = setup();
     await expect(seatmap.getMatchSeatMap(AWAY)).rejects.toMatchObject({ name: 'SeatMapUnavailableError' });

@@ -21,7 +21,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { darkColors, lightColors, palette } from '../../src/design-system/tokens/colors';
-import { SEAT_MAP } from '../../src/services/seatmap/colors';
+import { AREA_MAP, SEAT_MAP } from '../../src/services/seatmap/colors';
 
 const ROOT = path.resolve(__dirname, '../..');
 const BASE = JSON.parse(
@@ -718,7 +718,7 @@ function build(theme: Theme) {
  */
 const SALE = {
   light: {
-    sale: '#F2B4BC',
+    sale: AREA_MAP.light.fill,
     saleOther: '#F4D3D7',
     soldOut: '#B4B5BB',
     visitor: '#C6C8CE',
@@ -733,7 +733,7 @@ const SALE = {
     seatAccessible: SEAT_MAP.light.accessible,
   },
   dark: {
-    sale: '#E9A3AD',
+    sale: AREA_MAP.dark.fill,
     saleOther: '#8C5A62',
     soldOut: '#2E2E34',
     visitor: '#4A4B53',

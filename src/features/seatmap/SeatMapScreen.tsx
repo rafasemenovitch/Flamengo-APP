@@ -279,7 +279,15 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
       case 'levelChanged':
         setNav(m.target);
         setTag(null);
-        setMode((cur) => (cur.kind === 'hold' || cur.kind === 'done' ? cur : { kind: 'browse' }));
+        // o card da cadeira continua aberto se o mapa só chegou ao bloco dela (escolha pela lista,
+        // "Escolher para mim")
+        setMode((cur) =>
+          cur.kind === 'hold' || cur.kind === 'done'
+            ? cur
+            : cur.kind === 'seat' && m.target.level === 'bloco' && cur.seatIds[0]!.startsWith(`${m.target.blockId}:`)
+              ? cur
+              : { kind: 'browse' }
+        );
         setSectorView(null);
         clearTimeout(viewTimer.current);
         if (m.target.level === 'setor' && map && sector(m.target.sectorId)?.seatingRule === 'setorLivre') {
@@ -461,6 +469,14 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
     scene.current?.send({ type: 'selectSeats', seatIds: ids });
     setMode({ kind: 'browse' });
     setTimeout(() => void openSeatCard(ids, false), 1500);
+  };
+  /** Camarote escolhido na lista: o card dele, com a vista (como no mapa). */
+  const pickBoxFromList = (boxId: string) => {
+    setListOpen(false);
+    haptic.select();
+    scene.current?.send({ type: 'selectBox', boxId });
+    setMode({ kind: 'box', boxId, image: null });
+    capture({ boxId }).then((image) => setMode((cur) => (cur.kind === 'box' && cur.boxId === boxId ? { ...cur, image } : cur)));
   };
   const pickFromList = (seatId: string) => {
     if (!map) return;
@@ -869,8 +885,10 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
           quantity={quantity}
           onQuantity={setQuantity}
           onClose={() => setListOpen(false)}
+          matchLine={matchLine}
           onPickSeat={pickFromList}
           onPickSector={holdSector}
+          onPickBox={pickBoxFromList}
         />
       ) : null}
     </View>

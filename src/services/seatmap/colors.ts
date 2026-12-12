@@ -18,3 +18,12 @@ export const SEAT_MAP = {
   light: { free: '#EC8E9B', taken: '#C9CACF', accessible: '#3F6FA0' },
   dark: { free: '#EE9AA6', taken: '#45464E', accessible: '#5F8FC4' },
 } as const;
+
+/**
+ * Áreas de venda (setores e blocos à venda): vermelho claro com contorno preto, no mapa e nos
+ * desenhos da compra pela lista.
+ */
+export const AREA_MAP = {
+  light: { fill: '#F2B4BC', line: '#141416', off: '#D8D9DD', soldOut: '#B4B5BB', pitch: '#79A66B' },
+  dark: { fill: '#E9A3AD', line: '#0A0A0B', off: '#3A3A41', soldOut: '#2E2E34', pitch: '#3E6A3A' },
+} as const;
