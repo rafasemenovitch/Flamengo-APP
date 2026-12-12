@@ -30,3 +30,23 @@ nova, sem a faixa.
 
 Desempenho com o mapa e a vista 3D juntos (duas WebViews) num iPhone e num Android intermediário,
 pelo Expo Go.
+
+## Acabamento (depois da revisão)
+
+- **Visual:** preço do camarote numa linha só ("R$ 8.740", sem centavos quando é redondo e passa de
+  mil; 12); no setor livre, "Lugar livre · Portão D" inteiro (10); na grade da lista, quando a
+  fileira é mais larga que a tela, o aviso "Deslize para o lado: até 41 cadeiras por fileira" (11);
+  "Portão A" não quebra mais com o "A" sozinho.
+- **Memória:** a vista 3D sai da memória depois de 90 s sem uso (fora da tela cheia); a próxima foto
+  ou "Ver a vista" monta de novo.
+- **Medição do mapa de compra** (app exportado, 390 × 844 @3×, placa de vídeo do Mac):
+
+| | |
+|---|---|
+| Mapa pronto | 0,34 s dentro do mapa; 1,5 s desde abrir a tela |
+| Arrastando no estádio em 3D | 60 fps |
+| Pinçando | 60 fps |
+| Arrastando no bloco com as cadeiras | 60 fps |
+| Memória JavaScript | ~92 MB só o mapa; ~139 MB com a vista 3D carregada (+47 MB, liberados depois de 90 s parada) |
+
+No celular os números são outros; a conferência final é no Expo Go.

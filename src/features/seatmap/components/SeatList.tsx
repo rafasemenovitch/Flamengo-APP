@@ -523,6 +523,9 @@ function BlockStep({
     setChosen(group);
   };
   const CELL = 26;
+  const [viewW, setViewW] = useState(0);
+  const [gridW, setGridW] = useState(0);
+  const widest = rows.reduce((n, r) => Math.max(n, r.length), 0);
   const first = stillFree ? chosen[0] : undefined;
   return (
     <View style={{ flex: 1 }}>
@@ -550,7 +553,19 @@ function BlockStep({
         </View>
       </View>
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingVertical: 12 }}>
-        <ScrollView horizontal contentContainerStyle={{ paddingHorizontal: L.gutter }}>
+        {/* fileira mais larga que a tela: avisa que dá para deslizar (sem isso, metade do bloco passa despercebida) */}
+        {gridW > viewW + 4 ? (
+          <Text variant="bodyS" tone="secondary" style={{ paddingHorizontal: L.gutter, paddingBottom: 8 }}>
+            Deslize para o lado: até {widest} cadeiras por fileira
+          </Text>
+        ) : null}
+        <ScrollView
+          horizontal
+          persistentScrollbar
+          onLayout={(e) => setViewW(e.nativeEvent.layout.width)}
+          onContentSizeChange={(w) => setGridW(w)}
+          contentContainerStyle={{ paddingHorizontal: L.gutter }}
+        >
           <View>
             {/* gramado em cima: a fileira A é a mais perto dele */}
             <View style={{ height: 28, marginLeft: 36, marginBottom: 10, borderRadius: 6, backgroundColor: AREA_MAP[tone].pitch, alignItems: 'center', justifyContent: 'center' }}>

@@ -94,11 +94,28 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
   /** Marcas de orientação (túnel dos jogadores) de cada foto e da vista aberta. */
   const [marksOf, setMarksOf] = useState<Record<string, ViewMark[]>>({});
   const [liveMarks, setLiveMarks] = useState<ViewMark[]>([]);
+  /** Último uso da vista 3D (a cada pedido): depois de um tempo parada, ela sai da memória. */
+  const [used3d, setUsed3d] = useState(0);
   const send3d = useCallback((msg: ToScene) => {
     setWant3d(true);
+    setUsed3d((n) => n + 1);
     if (ready3d.current) view3d.current?.send(msg);
     else queue3d.current.push(msg);
   }, []);
+  // a vista 3D pesa (WebGL, texturas, a vizinhança): 90 s sem uso, fora da tela cheia, ela fecha;
+  // a próxima foto ou "Ver a vista" monta de novo
+  useEffect(() => {
+    if (!want3d || mode.kind === 'view') return;
+    const t = setTimeout(() => {
+      if (captures.current.size) return;
+      ready3d.current = false;
+      init3d.current = false;
+      queue3d.current = [];
+      setLoaded3d(false);
+      setWant3d(false);
+    }, 90_000);
+    return () => clearTimeout(t);
+  }, [want3d, used3d, mode.kind]);
 
   const capture = useCallback(
     (target: { seatId?: string; boxId?: string }) => {
@@ -660,7 +677,7 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
         label={bx.label}
         area={sectorLabel(bx.sectorId)}
         level={bx.level}
-        gates={`Portão ${sector(bx.sectorId)?.gates.join(' ou ')}`}
+        gates={`Portão\u00a0${sector(bx.sectorId)?.gates.join(' ou ')}`}
         capacity={bx.capacity}
         sold={!!map.availability.boxesSold[bx.id]}
         amount={map.boxPrices[bx.id] ?? 0}
@@ -731,7 +748,7 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
                 {sectorLabel(sec.id)}
               </Text>
               <Text variant="bodyS" tone="secondary" numberOfLines={1}>
-                Lugar livre no setor · Portão {sec.gates.join(' ou ')}
+                Lugar livre · Portão {sec.gates.join(' ou ')}
               </Text>
             </View>
             <Text variant="displayS">{formatCurrency(map.prices[sec.id]?.plan ?? 0)}</Text>

@@ -101,7 +101,10 @@ function Ticket({ children, planLabel, amount, seed }: { children: React.ReactNo
         <Text variant="bodyS" tone="secondary" numberOfLines={2}>
           {planLabel}
         </Text>
-        <Text variant="displayS">{formatCurrency(amount)}</Text>
+        {/* o preço cabe numa linha no canhoto (camarote inteiro passa de R$ 8 mil) */}
+        <Text variant="displayS" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+          {amount >= 1000 && Number.isInteger(amount) ? formatCurrency(amount).replace(/,00$/, '') : formatCurrency(amount)}
+        </Text>
         <FakeCode seed={seed} />
       </View>
     </View>
