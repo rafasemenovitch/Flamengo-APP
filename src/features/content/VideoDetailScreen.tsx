@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useIsFocused, useNavigation } from '@react-navigation/native';
-import { useCallback, useState } from 'react';
+import { useIsFocused } from '@react-navigation/native';
+import { useCallback, useEffect, useState } from 'react';
 import { Linking, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import {
@@ -13,13 +13,14 @@ import {
   TreatedImage,
   useTheme,
 } from '@/design-system';
-import { NewsRow } from '@/features/shared/ContentCards';
+import { VideoCard } from '@/features/shared/ContentCards';
 import { useAsync } from '@/hooks/useAsync';
 import type { RootScreenProps } from '@/navigation/types';
 import { services } from '@/services';
 import { youtubeUrl } from '@/services/flatv/catalog';
 import type { Video } from '@/types/content';
-import { formatCompact, formatDuration, formatRelative } from '@/utils/format';
+import { formatCompact, formatRelative } from '@/utils/format';
+import { isLongVideo, isShortVideo } from '@/utils/video';
 import { YouTubePlayer } from './YouTubePlayer';
 
 function VideoPlayback({ video }: { video: Video }) {
@@ -80,12 +81,15 @@ function VideoPlayback({ video }: { video: Video }) {
   );
 }
 
-export function VideoDetailScreen({ route }: RootScreenProps<'VideoDetail'>) {
-  const navigation = useNavigation();
+export function VideoDetailScreen({ route, navigation }: RootScreenProps<'VideoDetail'>) {
   const { layout } = useTheme();
+  const { width } = useWindowDimensions();
   const q = useAsync(() => services.flatv.getVideo(route.params.videoId), [route.params.videoId]);
   const more = useAsync(() => services.flatv.getVideos());
-  if (q.loading)
+  useEffect(() => {
+    if (q.data && isShortVideo(q.data)) navigation.replace('ShortVideo', { videoId: q.data.id });
+  }, [q.data, navigation]);
+  if (q.loading || (q.data && isShortVideo(q.data)))
     return (
       <Screen title="FlaTV">
         <Skeleton height={220} radius={0} />
@@ -124,24 +128,23 @@ export function VideoDetailScreen({ route }: RootScreenProps<'VideoDetail'>) {
         <SectionTitle title="A seguir" />
         {more.error && <ErrorState compact onRetry={more.reload} />}
         {more.data
-          ?.filter((x) => x.id !== v.id)
+          ?.filter((x) => x.id !== v.id && isLongVideo(x))
           .slice(0, 4)
           .map((x) => (
-            <NewsRow
-              key={x.id}
-              video
-              title={x.title}
-              imageKey={x.imageKey}
-              imageUri={x.thumbnailUrl}
-              meta={x.durationSec > 0 ? formatDuration(x.durationSec) : 'FlaTV'}
-              onPress={() =>
-                navigation.navigate({
-                  name: 'VideoDetail',
-                  params: { videoId: x.id },
-                  key: `video-${x.id}`,
-                } as never)
-              }
-            />
+            <View key={x.id} style={{ paddingHorizontal: layout.gutter, marginBottom: 24 }}>
+              <VideoCard
+                key={x.id}
+                video={x}
+                width={Math.min(width, layout.maxContentWidth) - layout.gutter * 2}
+                onPress={() =>
+                  navigation.navigate({
+                    name: 'VideoDetail',
+                    params: { videoId: x.id },
+                    key: `video-${x.id}`,
+                  } as never)
+                }
+              />
+            </View>
           ))}
       </View>
     </Screen>

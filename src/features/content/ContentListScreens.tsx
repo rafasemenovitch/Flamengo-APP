@@ -1,8 +1,9 @@
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useMemo, useState } from 'react';
-import { useWindowDimensions, View } from 'react-native';
+import { Linking, useWindowDimensions, View } from 'react-native';
 
 import {
+  Button,
   EmptyState,
   ErrorState,
   FilterBar,
@@ -16,7 +17,10 @@ import {
 import { CATEGORY_LABEL, NewsLead, NewsRow, VideoTile } from '@/features/shared/ContentCards';
 import { useAsync } from '@/hooks/useAsync';
 import { services } from '@/services';
-import type { ContentCategory } from '@/types/content';
+import { FLATV_CHANNEL_URL } from '@/services/flatv/catalog';
+import type { RootStackParamList } from '@/navigation/types';
+import type { ContentCategory, VideoFormat } from '@/types/content';
+import { videoScreen } from '@/utils/video';
 import { filterContent, type ContentQuery, type Duration, type Period } from '@/utils/contentFilters';
 import { formatDuration, formatRelative } from '@/utils/format';
 
@@ -58,10 +62,23 @@ const DURATIONS: { key: Duration; label: string }[] = [
 export function ContentHubScreen() {
   const navigation = useNavigation();
   const route = useRoute();
+  const initialFormat = (route.params as RootStackParamList['FlaTV'])?.format ?? 'long';
   const { layout } = useTheme();
   const { width } = useWindowDimensions();
   const [hub, setHub] = useState<Hub>(route.name === 'FlaTV' ? 'flatv' : 'noticias');
   const [q, setQ] = useState<ContentQuery>(DEFAULT_QUERY);
+  const [format, setFormat] = useState<Exclude<VideoFormat, 'unknown'>>(initialFormat);
+  const [visibleVideos, setVisibleVideos] = useState(12);
+  const [channelLinkError, setChannelLinkError] = useState(false);
+
+  async function openChannel() {
+    try {
+      await Linking.openURL(FLATV_CHANNEL_URL);
+      setChannelLinkError(false);
+    } catch {
+      setChannelLinkError(true);
+    }
+  }
 
   const news = useAsync(() => services.news.getLatest(100));
   const videos = useAsync(() => services.flatv.getVideos());
@@ -71,7 +88,14 @@ export function ContentHubScreen() {
     () => filterContent(news.data ?? [], { ...q, duration: 'qualquer' }),
     [q, news.data]
   );
-  const videoItems = useMemo(() => filterContent(videos.data ?? [], q), [q, videos.data]);
+  const videoItems = useMemo(
+    () =>
+      filterContent(
+        (videos.data ?? []).filter((v) => v.format === format),
+        q
+      ),
+    [q, videos.data, format]
+  );
   const count = hub === 'noticias' ? newsItems.length : videoItems.length;
   const tileWidth = Math.min(width, 600) - layout.gutter * 2;
 
@@ -85,6 +109,38 @@ export function ContentHubScreen() {
         value={hub}
         onChange={setHub}
       />
+      {hub === 'flatv' && (
+        <View style={{ marginTop: 16 }}>
+          <Tabs
+            segments={[
+              { key: 'short' as const, label: 'Novidades rápidas' },
+              { key: 'long' as const, label: 'Novos vídeos' },
+            ]}
+            value={format}
+            onChange={(value) => {
+              setFormat(value);
+              setVisibleVideos(12);
+              setQ((prev) => ({ ...prev, duration: 'qualquer' }));
+            }}
+          />
+        </View>
+      )}
+      {hub === 'flatv' && (
+        <View style={{ paddingHorizontal: layout.gutter, marginTop: 16, gap: 8 }}>
+          <Button
+            label="Assista no YouTube"
+            variant="secondary"
+            icon="logo-youtube"
+            onPress={openChannel}
+            accessibilityHint="Abrir o canal oficial da Flamengo TV no YouTube"
+          />
+          {channelLinkError && (
+            <Text variant="bodyS" tone="secondary">
+              Não foi possível abrir o YouTube. Toque no botão para tentar novamente.
+            </Text>
+          )}
+        </View>
+      )}
       <View style={{ marginTop: 16 }}>
         <FilterBar
           groups={[
@@ -95,12 +151,18 @@ export function ContentHubScreen() {
           ]}
           value={q as unknown as FilterValues}
           defaults={DEFAULT_QUERY as unknown as FilterValues}
-          onApply={(v) => setQ(v as unknown as ContentQuery)}
+          onApply={(v) => {
+            setQ(v as unknown as ContentQuery);
+            setVisibleVideos(12);
+          }}
           count={(v) => {
             const cq = v as unknown as ContentQuery;
             return hub === 'noticias'
               ? filterContent(news.data ?? [], { ...cq, duration: 'qualquer' }).length
-              : filterContent(videos.data ?? [], cq).length;
+              : filterContent(
+                  (videos.data ?? []).filter((v) => v.format === format),
+                  cq
+                ).length;
           }}
           countLabel={(n) =>
             hub === 'noticias'
@@ -146,13 +208,23 @@ export function ContentHubScreen() {
             })()}
           </View>
         ) : (
-          <View style={{ paddingHorizontal: layout.gutter, gap: 32 }}>
-            {videoItems.map((v) => (
-              <View key={v.id} style={{ gap: 4 }}>
+          <View
+            style={{
+              paddingHorizontal: layout.gutter,
+              gap: 32,
+              flexDirection: format === 'short' ? 'row' : 'column',
+              flexWrap: 'wrap',
+            }}
+          >
+            {videoItems.slice(0, visibleVideos).map((v) => (
+              <View
+                key={v.id}
+                style={{ gap: 4, width: format === 'short' ? (tileWidth - 32) / 2 : tileWidth }}
+              >
                 <VideoTile
                   video={v}
-                  width={tileWidth}
-                  onPress={() => navigation.navigate('VideoDetail', { videoId: v.id })}
+                  width={format === 'short' ? (tileWidth - 32) / 2 : tileWidth}
+                  onPress={() => navigation.navigate(videoScreen(v), { videoId: v.id })}
                 />
                 <Text variant="bodyS" tone="tertiary">
                   {CATEGORY_LABEL[v.category]} ·{' '}
@@ -161,6 +233,18 @@ export function ContentHubScreen() {
                 </Text>
               </View>
             ))}
+            {videoItems.length > visibleVideos && (
+              <View style={{ width: tileWidth, gap: 12 }}>
+                <Text variant="bodyS" tone="tertiary" align="center">
+                  Mostrando {visibleVideos} de {videoItems.length} vídeos
+                </Text>
+                <Button
+                  label="Carregar mais vídeos"
+                  variant="secondary"
+                  onPress={() => setVisibleVideos((current) => current + 12)}
+                />
+              </View>
+            )}
           </View>
         )}
       </View>

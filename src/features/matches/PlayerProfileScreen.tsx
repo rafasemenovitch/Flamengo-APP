@@ -18,6 +18,7 @@ import { services } from '@/services';
 import { useAppState } from '@/state/AppStateProvider';
 import { useFootballVersion } from '@/state/football';
 import { formatDuration, formatFullDate } from '@/utils/format';
+import { videoScreen } from '@/utils/video';
 
 function age(birth: string) {
   const b = new Date(birth);
@@ -170,7 +171,7 @@ export function PlayerProfileScreen({ route }: RootScreenProps<'PlayerProfile'>)
               imageKey={v.imageKey}
               imageUri={v.thumbnailUrl}
               meta={v.durationSec > 0 ? formatDuration(v.durationSec) : 'FlaTV'}
-              onPress={() => navigation.navigate('VideoDetail', { videoId: v.id })}
+              onPress={() => navigation.navigate(videoScreen(v), { videoId: v.id })}
             />
           ))}
         </View>

@@ -29,6 +29,7 @@ const row = (overrides: Partial<CatalogRow> = {}): CatalogRow => ({
   view_count: null,
   embeddable: null,
   available: true,
+  video_format: 'long',
   ...overrides,
 });
 

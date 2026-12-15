@@ -16,7 +16,7 @@ export function realFlaTV(legacyVideo: (id: string) => Promise<Video>) {
       const { data, error } = await requireSupabase()
         .from('flatv_videos')
         .select(
-          'youtube_id,channel_id,channel_title,title,description,thumbnail_url,published_at,duration_sec,view_count,embeddable,available,fetched_at'
+          'youtube_id,channel_id,channel_title,title,description,thumbnail_url,published_at,duration_sec,view_count,embeddable,available,fetched_at,video_format'
         )
         .eq('channel_id', FLATV_CHANNEL_ID)
         .eq('available', true)

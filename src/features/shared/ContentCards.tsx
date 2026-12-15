@@ -25,6 +25,7 @@ export function HList<T>({
   keyOf,
   itemWidth,
   skeletonHeight = 158,
+  footer,
 }: {
   data: T[] | undefined;
   loading?: boolean;
@@ -32,6 +33,7 @@ export function HList<T>({
   keyOf: (item: T) => string;
   itemWidth: number;
   skeletonHeight?: number;
+  footer?: ReactNode;
 }) {
   const { layout, radius } = useTheme();
   if (loading || !data) {
@@ -51,6 +53,11 @@ export function HList<T>({
       contentContainerStyle={{ paddingHorizontal: layout.gutter, gap: 12 }}
       snapToInterval={itemWidth + 12}
       decelerationRate="fast"
+      ListFooterComponent={
+        footer ? (
+          <View style={{ width: itemWidth, flex: 1, justifyContent: 'center' }}>{footer}</View>
+        ) : undefined
+      }
       renderItem={({ item }) => <View style={{ width: itemWidth }}>{renderItem(item)}</View>}
     />
   );
@@ -161,7 +168,11 @@ export function VideoTile({
         imageKey={video.imageKey}
         uri={video.thumbnailUrl}
         aspect="video"
-        style={{ width, height: (width * 158) / 280, borderRadius: radius.l }}
+        style={{
+          width,
+          height: video.format === 'short' ? (width * 16) / 9 : (width * 158) / 280,
+          borderRadius: radius.l,
+        }}
       >
         <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
           <Ionicons name="play" size={32} color={colors.inkOnRed} />
@@ -227,19 +238,21 @@ export function NewsCard({
   );
 }
 
-/** @deprecated use VideoTile. */
+/** Vídeo com miniatura e metadados, na mesma linguagem da central de conteúdo. */
 export function VideoCard({
   video,
   onPress,
   reason,
+  width = 320,
 }: {
   video: Video;
   onPress: () => void;
   reason?: string;
+  width?: number;
 }) {
   return (
     <View style={{ gap: 4 }}>
-      <VideoTile video={video} onPress={onPress} width={320} />
+      <VideoTile video={video} onPress={onPress} width={width} />
       <Text variant="bodyS" tone="tertiary">
         {reason ??
           `${video.views > 0 ? `${formatCompact(video.views)} visualizações · ` : ''}${formatRelative(video.publishedAt)}`}

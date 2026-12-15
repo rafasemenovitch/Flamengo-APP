@@ -1,6 +1,8 @@
 export type ContentCategory =
   'jogos' | 'elenco' | 'bastidores' | 'base' | 'clube' | 'socio' | 'loja' | 'feminino';
 
+export type VideoFormat = 'short' | 'long' | 'unknown';
+
 export interface NewsArticle {
   id: string;
   title: string;
@@ -35,6 +37,7 @@ export interface Video {
   thumbnailUrl?: string;
   channelTitle?: string;
   embeddable?: boolean;
+  format?: VideoFormat;
 }
 
 /** Item do "Para você": notícia ou vídeo com o motivo da recomendação. */

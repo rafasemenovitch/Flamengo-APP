@@ -1,7 +1,17 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { XMLParser, XMLValidator } from 'npm:fast-xml-parser@5.12.1';
 
-import { apiRows, CHANNEL_ID, feedRows, playlistIds, UPLOADS_ID, type VideoRow } from './logic.ts';
+import {
+  ARCHIVE_PAGE_COUNT,
+  archiveIsStale,
+  CHANNEL_ID,
+  feedRows,
+  collectUploads,
+  resolveFormat,
+  UPLOADS_ID,
+  type VideoFormat,
+  type VideoRow,
+} from './logic.ts';
 
 const json = (body: object, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -23,10 +33,15 @@ Deno.serve(async (req) => {
   const apiKey = Deno.env.get('YOUTUBE_API_KEY');
   const source = apiKey ? 'api' : 'feed';
   let calls = 0;
+  let pages = 0;
+  let refreshedArchive = false;
+  const deadline = Date.now() + 50000;
   let lastStatus: number | null = null;
   async function get(url: URL) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) throw new Error('YOUTUBE_TIME_BUDGET_EXCEEDED');
     calls++;
-    const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
+    const response = await fetch(url, { signal: AbortSignal.timeout(Math.min(15000, remaining)) });
     lastStatus = response.status;
     if (!response.ok) throw new Error(`YOUTUBE_HTTP_${response.status}`);
     return response;
@@ -37,23 +52,62 @@ Deno.serve(async (req) => {
     return (await get(url)).json();
   }
   try {
+    // O feed identifica /shorts/ e /watch, inclusive quando a Data API está habilitada.
+    const feedUrl = new URL('https://www.youtube.com/feeds/videos.xml');
+    feedUrl.searchParams.set('channel_id', CHANNEL_ID);
+    const xml = await (await get(feedUrl)).text();
+    if (xml.length > 2_000_000 || /<!DOCTYPE/i.test(xml) || XMLValidator.validate(xml) !== true) {
+      throw new Error('YOUTUBE_INVALID_FEED');
+    }
+    const feed = feedRows(
+      new XMLParser({
+        ignoreAttributes: false,
+        parseTagValue: false,
+        processEntities: true,
+        isArray: (name: string) => name === 'entry',
+      }).parse(xml),
+      fetchedAt
+    );
+    const formats = new Map(feed.map((row) => [row.youtube_id, row.video_format]));
     let rows: VideoRow[];
     if (apiKey) {
-      const playlist = await youtube('playlistItems', {
-        part: 'snippet,contentDetails',
-        playlistId: UPLOADS_ID,
-        maxResults: '50',
-      });
-      const ids = playlistIds(playlist);
-      if (!ids.length) throw new Error('YOUTUBE_EMPTY_PLAYLIST');
-      rows = apiRows(
-        await youtube('videos', {
-          part: 'snippet,contentDetails,statistics,status',
-          id: ids.join(','),
-        }),
-        fetchedAt
+      const state = await db.from('flatv_sync_state').select('archive_synced_at').eq('id', true).single();
+      if (state.error) throw new Error('CATALOG_READ_FAILED');
+      refreshedArchive = archiveIsStale(state.data.archive_synced_at);
+      const collected = await collectUploads(
+        {
+          playlist: (pageToken) =>
+            youtube('playlistItems', {
+              part: 'snippet,contentDetails',
+              playlistId: UPLOADS_ID,
+              maxResults: '50',
+              ...(pageToken ? { pageToken } : {}),
+            }),
+          videos: (ids) =>
+            youtube('videos', {
+              part: 'snippet,contentDetails,statistics,status,player',
+              id: ids.join(','),
+              maxWidth: '480',
+              maxHeight: '854',
+            }),
+        },
+        fetchedAt,
+        refreshedArchive ? ARCHIVE_PAGE_COUNT : 1
       );
-      // Não remove o histórico ausente da primeira página; só indisponíveis desta consulta.
+      const ids = collected.checkedIds;
+      pages = collected.pages;
+      rows = collected.rows;
+      if (!ids.length) throw new Error('YOUTUBE_EMPTY_PLAYLIST');
+      const previous = await db.from('flatv_videos').select('youtube_id,video_format').in('youtube_id', ids);
+      if (previous.error) throw new Error('CATALOG_READ_FAILED');
+      const known = new Map<string, VideoFormat>(
+        (previous.data ?? []).map((r) => [r.youtube_id, r.video_format as VideoFormat])
+      );
+      rows = rows.map((row) => ({
+        ...row,
+        video_format: resolveFormat(row.youtube_id, row.duration_sec, formats, known, row.video_format),
+      }));
+      // Ausência de páginas não consultadas não significa exclusão do vídeo.
       const available = new Set(rows.map((r) => r.youtube_id));
       const removed = ids.filter((id) => !available.has(id));
       if (removed.length) {
@@ -61,21 +115,7 @@ Deno.serve(async (req) => {
         if (result.error) throw new Error('CATALOG_WRITE_FAILED');
       }
     } else {
-      const url = new URL('https://www.youtube.com/feeds/videos.xml');
-      url.searchParams.set('channel_id', CHANNEL_ID);
-      const xml = await (await get(url)).text();
-      if (xml.length > 2_000_000 || /<!DOCTYPE/i.test(xml) || XMLValidator.validate(xml) !== true) {
-        throw new Error('YOUTUBE_INVALID_FEED');
-      }
-      rows = feedRows(
-        new XMLParser({
-          ignoreAttributes: false,
-          parseTagValue: false,
-          processEntities: true,
-          isArray: (name: string) => name === 'entry',
-        }).parse(xml),
-        fetchedAt
-      );
+      rows = feed;
     }
     if (!rows.length) throw new Error('YOUTUBE_EMPTY_CATALOG');
     const saved = await db.from('flatv_videos').upsert(rows, { onConflict: 'youtube_id' });
@@ -89,18 +129,25 @@ Deno.serve(async (req) => {
         last_success_at: fetchedAt,
         last_error: null,
         lock_until: null,
+        ...(refreshedArchive ? { archive_synced_at: fetchedAt } : {}),
       })
       .eq('id', true);
     if (done.error) throw new Error('SYNC_STATE_FAILED');
-    await db
-      .from('sync_log')
-      .insert({
-        endpoint: 'youtube/flatv',
-        params: { source, calls, channelId: CHANNEL_ID },
-        http_status: lastStatus,
-        results: rows.length,
-      });
-    return json({ source, videos: rows.length, fetchedAt });
+    await db.from('sync_log').insert({
+      endpoint: 'youtube/flatv',
+      params: { source, calls, pages, refreshedArchive, channelId: CHANNEL_ID },
+      http_status: lastStatus,
+      results: rows.length,
+    });
+    return json({
+      source,
+      videos: rows.length,
+      pages,
+      refreshedArchive,
+      shorts: rows.filter((r) => r.video_format === 'short').length,
+      longs: rows.filter((r) => r.video_format === 'long').length,
+      fetchedAt,
+    });
   } catch (error) {
     // Nunca registra URLs/chaves ou o corpo de erros do provedor.
     const message =
@@ -108,14 +155,12 @@ Deno.serve(async (req) => {
         ? error.message
         : 'YOUTUBE_SYNC_FAILED';
     await db.from('flatv_sync_state').update({ last_error: message, lock_until: null }).eq('id', true);
-    await db
-      .from('sync_log')
-      .insert({
-        endpoint: 'youtube/flatv',
-        params: { source, calls, channelId: CHANNEL_ID },
-        http_status: lastStatus,
-        error: message,
-      });
+    await db.from('sync_log').insert({
+      endpoint: 'youtube/flatv',
+      params: { source, calls, pages, refreshedArchive, channelId: CHANNEL_ID },
+      http_status: lastStatus,
+      error: message,
+    });
     return json({ error: message }, 502);
   }
 });

@@ -1,6 +1,7 @@
 export const CHANNEL_ID = 'UCOa-WaNwQaoyFHLCDk7qKIw';
 export const UPLOADS_ID = `UU${CHANNEL_ID.slice(2)}`;
 export const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
+export type VideoFormat = 'short' | 'long' | 'unknown';
 
 export interface VideoRow {
   youtube_id: string;
@@ -16,6 +17,7 @@ export interface VideoRow {
   available: boolean;
   source: 'feed' | 'api';
   fetched_at: string;
+  video_format: VideoFormat;
 }
 
 type Obj = Record<string, unknown>;
@@ -50,6 +52,91 @@ function validRow(id: string, channel: string, title: string, published: string)
   );
 }
 
+/** Usa apenas o link alternativo oficial e o mesmo ID; duração curta não prova que é Short. */
+export function formatFromLinks(links: unknown, id: string): VideoFormat {
+  for (const raw of array(links)) {
+    const link = obj(raw);
+    if (link['@_rel'] !== 'alternate') continue;
+    try {
+      const url = new URL(str(link['@_href']));
+      if (url.protocol !== 'https:' || !['www.youtube.com', 'youtube.com'].includes(url.hostname)) continue;
+      if (url.pathname === `/shorts/${id}`) return 'short';
+      if (url.pathname === '/watch' && url.searchParams.get('v') === id) return 'long';
+    } catch {
+      /* formato não informado */
+    }
+  }
+  return 'unknown';
+}
+
+export function resolveFormat(
+  id: string,
+  duration: number | null,
+  feed: Map<string, VideoFormat>,
+  previous: Map<string, VideoFormat>,
+  fromApi: VideoFormat = 'unknown'
+): VideoFormat {
+  const fresh = feed.get(id);
+  if (fresh && fresh !== 'unknown') return fresh;
+  if (fromApi !== 'unknown') return fromApi;
+  // Shorts têm no máximo 3 minutos. Vídeos menores não são classificados pela duração.
+  if (duration !== null && duration > 180) return 'long';
+  return previous.get(id) ?? 'unknown';
+}
+
+/** A API só fornece embedWidth/Height quando conhece a proporção original e se pede maxWidth. */
+export function formatFromPlayer(player: unknown, duration: number | null, publishedAt: string): VideoFormat {
+  const p = obj(player);
+  const width = count(p.embedWidth),
+    height = count(p.embedHeight);
+  if (!width || !height) return 'unknown';
+  if (width > height) return 'long';
+  if (duration === null || duration <= 0) return 'unknown';
+  const limit = Date.parse(publishedAt) >= Date.parse('2024-10-15T00:00:00Z') ? 180 : 60;
+  return duration <= limit ? 'short' : 'long';
+}
+
+export const ARCHIVE_PAGE_COUNT = 10; // Até 500 uploads, 50 por página oficial.
+export function archiveIsStale(lastSuccess: string | null, now = Date.now()): boolean {
+  return (
+    !lastSuccess || !Number.isFinite(Date.parse(lastSuccess)) || now - Date.parse(lastSuccess) >= 6 * 3600000
+  );
+}
+
+/** Percorre a playlist de uploads, sem search.list e sem consultar fontes fora do canal oficial. */
+export async function collectUploads(
+  api: {
+    playlist: (pageToken?: string) => Promise<unknown>;
+    videos: (ids: string[]) => Promise<unknown>;
+  },
+  fetchedAt: string,
+  pageLimit: number
+) {
+  const rows = new Map<string, VideoRow>();
+  const checkedIds = new Set<string>();
+  const visited = new Set<string>();
+  let pageToken: string | undefined;
+  let pages = 0;
+  for (let page = 0; page < Math.max(1, Math.min(ARCHIVE_PAGE_COUNT, pageLimit)); page++) {
+    const payload = obj(await api.playlist(pageToken));
+    if (!Array.isArray(payload.items)) throw new Error('YOUTUBE_INVALID_PLAYLIST');
+    const ids = [...new Set(playlistIds(payload))];
+    ids.forEach((id) => checkedIds.add(id));
+    if (ids.length) {
+      const data = obj(await api.videos(ids));
+      if (!Array.isArray(data.items)) throw new Error('YOUTUBE_INVALID_VIDEOS');
+      apiRows(data, fetchedAt).forEach((row) => rows.set(row.youtube_id, row));
+    }
+    pages++;
+    const next = str(payload.nextPageToken);
+    if (!next) break;
+    if (next.length > 2048 || visited.has(next)) throw new Error('YOUTUBE_INVALID_PAGE_TOKEN');
+    visited.add(next);
+    pageToken = next;
+  }
+  return { rows: [...rows.values()], checkedIds: [...checkedIds], pages };
+}
+
 /** Recebe o XML já analisado, sem avaliar entidades/HTML. Só aceita o canal autorizado. */
 export function feedRows(parsed: unknown, fetchedAt: string): VideoRow[] {
   const feed = obj(obj(parsed).feed);
@@ -76,6 +163,7 @@ export function feedRows(parsed: unknown, fetchedAt: string): VideoRow[] {
         available: true,
         source: 'feed',
         fetched_at: fetchedAt,
+        video_format: formatFromLinks(e.link, id),
       },
     ];
   });
@@ -107,6 +195,7 @@ export function apiRows(payload: unknown, fetchedAt: string): VideoRow[] {
     )
       return [];
     const thumbs = obj(snippet.thumbnails);
+    const duration = durationSeconds(obj(item.contentDetails).duration);
     return [
       {
         youtube_id: id,
@@ -116,12 +205,13 @@ export function apiRows(payload: unknown, fetchedAt: string): VideoRow[] {
         description: str(snippet.description),
         thumbnail_url: safeThumbnail(obj(thumbs.high ?? thumbs.medium ?? thumbs.default).url, id),
         published_at: new Date(published).toISOString(),
-        duration_sec: durationSeconds(obj(item.contentDetails).duration),
+        duration_sec: duration,
         view_count: count(obj(item.statistics).viewCount),
         embeddable: typeof status.embeddable === 'boolean' ? status.embeddable : null,
         available: true,
         source: 'api',
         fetched_at: fetchedAt,
+        video_format: formatFromPlayer(item.player, duration, published),
       },
     ];
   });

@@ -12,7 +12,7 @@ interface Dependencies {
   now?: () => number;
   legacyVideo?: (id: string) => Promise<Video>;
 }
-const CACHE_KEY = '@flamengo/flatv-v1';
+const CACHE_KEY = '@flamengo/flatv-v2';
 
 /** Cache compartilhado entre Home, catálogo e recomendações; nunca chama o provedor. */
 export function createFlaTVServices(deps: Dependencies): {
@@ -69,7 +69,12 @@ export function createFlaTVServices(deps: Dependencies): {
       },
     },
     recommendations: {
-      getForYou: async (input) => recommendVideos(await videos(), deps.players(), input),
+      getForYou: async (input) =>
+        recommendVideos(
+          (await videos()).filter((v) => v.format === 'long'),
+          deps.players(),
+          input
+        ),
     },
   };
 }

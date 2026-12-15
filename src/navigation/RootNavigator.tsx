@@ -18,6 +18,7 @@ import { DesignSystemScreen } from '@/features/dev/DesignSystemScreen';
 import { NewsDetailScreen } from '@/features/content/NewsDetailScreen';
 import { NotificationsScreen } from '@/features/content/NotificationsScreen';
 import { VideoDetailScreen } from '@/features/content/VideoDetailScreen';
+import { ShortVideoScreen } from '@/features/content/ShortVideoScreen';
 import { MatchDetailScreen } from '@/features/matches/MatchDetailScreen';
 import { PlayerProfileScreen } from '@/features/matches/PlayerProfileScreen';
 import { StandingsScreen } from '@/features/matches/StandingsScreen';
@@ -87,9 +88,18 @@ export function RootNavigator() {
         <Stack.Screen name="FlaTV" component={FlaTVScreen} />
         <Stack.Screen name="NewsDetail" component={NewsDetailScreen} />
         <Stack.Screen name="VideoDetail" component={VideoDetailScreen} />
+        <Stack.Screen
+          name="ShortVideo"
+          component={ShortVideoScreen}
+          options={{ gestureEnabled: false, fullScreenGestureEnabled: false }}
+        />
         <Stack.Screen name="Notifications" component={NotificationsScreen} />
         {/* o mapa usa o arrasto da tela inteira: sair só pela seta do topo */}
-        <Stack.Screen name="TicketPurchase" component={TicketPurchaseScreen} options={{ gestureEnabled: false, fullScreenGestureEnabled: false }} />
+        <Stack.Screen
+          name="TicketPurchase"
+          component={TicketPurchaseScreen}
+          options={{ gestureEnabled: false, fullScreenGestureEnabled: false }}
+        />
         <Stack.Screen name="TicketWallet" component={TicketWalletScreen} />
         <Stack.Screen name="TicketDetail" component={TicketDetailScreen} />
         <Stack.Screen

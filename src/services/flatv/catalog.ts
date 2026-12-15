@@ -1,6 +1,7 @@
-import type { ContentCategory, RecommendedItem, Video } from '@/types/content';
+import type { ContentCategory, RecommendedItem, Video, VideoFormat } from '@/types/content';
 
 export const FLATV_CHANNEL_ID = 'UCOa-WaNwQaoyFHLCDk7qKIw';
+export const FLATV_CHANNEL_URL = `https://www.youtube.com/channel/${FLATV_CHANNEL_ID}`;
 export const youtubeIdIsValid = (id: string) => /^[A-Za-z0-9_-]{11}$/.test(id);
 export const youtubeUrl = (id: string) => {
   if (!youtubeIdIsValid(id)) throw new Error('INVALID_YOUTUBE_ID');
@@ -25,6 +26,7 @@ export interface CatalogRow {
   embeddable: boolean | null;
   available: boolean;
   fetched_at: string;
+  video_format?: VideoFormat;
 }
 
 const words = (text: string) =>
@@ -93,6 +95,7 @@ export function catalogVideo(row: CatalogRow, players: CatalogPlayer[]): Video {
     durationSec: row.duration_sec ?? 0,
     views: row.view_count ?? 0,
     embeddable: row.embeddable ?? undefined,
+    format: row.video_format ?? 'unknown',
     membersOnly: false,
     playerIds: players.filter((p) => mentionsPlayer(`${row.title}\n${row.description}`, p)).map((p) => p.id),
   };

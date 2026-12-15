@@ -4,6 +4,7 @@ import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 
 import type { ProductCategory } from '@/types/commerce';
 import type { CompetitionId } from '@/types/match';
+import type { VideoFormat } from '@/types/content';
 
 export type TabParamList = {
   Inicio: undefined;
@@ -25,9 +26,10 @@ export type RootStackParamList = {
   Standings: { competitionId?: CompetitionId } | undefined;
   // Conteúdo
   News: undefined;
-  FlaTV: undefined;
+  FlaTV: { format?: Exclude<VideoFormat, 'unknown'> } | undefined;
   NewsDetail: { articleId: string };
   VideoDetail: { videoId: string };
+  ShortVideo: { videoId: string };
   Notifications: undefined;
   // Ingressos
   TicketPurchase: { matchId: string };

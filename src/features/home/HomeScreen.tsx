@@ -2,17 +2,8 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Animated, View } from 'react-native';
 
-import {
-  EmptyState,
-  ErrorState,
-  Monogram,
-  Screen,
-  SectionTitle,
-  Skeleton,
-  Text,
-  useTheme,
-} from '@/design-system';
-import { HList, NewsLead, NewsRow, VideoTile } from '@/features/shared/ContentCards';
+import { ErrorState, Monogram, Screen, SectionTitle, Skeleton, Text, useTheme } from '@/design-system';
+import { NewsLead, NewsRow } from '@/features/shared/ContentCards';
 import { PollCard } from '@/features/shared/Engagement';
 import { StandingsTable } from '@/features/shared/MatchUI';
 import { useAsync } from '@/hooks/useAsync';
@@ -21,7 +12,8 @@ import { useReduceMotion } from '@/hooks/useReduceMotion';
 import { services } from '@/services';
 import { useAppState } from '@/state/AppStateProvider';
 import { useFootballVersion } from '@/state/football';
-import { formatDuration, formatRelative } from '@/utils/format';
+import { formatRelative } from '@/utils/format';
+import { FlaTVHome } from './FlaTVHome';
 import { HeroMatchCard } from './HeroMatchCard';
 import { useWelcomePopup } from './useWelcomePopup';
 import { DemoControlsSheet, HomeHeader, NationInvite, QuickActions } from './HomeParts';
@@ -72,7 +64,7 @@ export function HomeScreen() {
 
   const featured = useLiveMatch(() => services.matches.getFeaturedMatch(), [scenario], { alerts: true });
   const news = useAsync(() => services.news.getLatest(4));
-  const videos = useAsync(() => services.flatv.getFeatured(6));
+  const videos = useAsync(() => services.flatv.getVideos());
   const standings = useAsync(
     () => services.matches.getStandings('brasileirao'),
     [featured.data?.status === 'finished']
@@ -188,65 +180,7 @@ export function HomeScreen() {
       </Reveal>
 
       <Reveal index={4} style={{ marginTop: 48 }}>
-        <SectionTitle title="FlaTV" action="Ver todos" onAction={() => navigation.navigate('FlaTV')} />
-        {videos.error ? (
-          <ErrorState compact onRetry={videos.reload} />
-        ) : (
-          <HList
-            data={videos.data}
-            loading={videos.loading}
-            itemWidth={280}
-            keyOf={(v) => v.id}
-            renderItem={(v) => (
-              <VideoTile video={v} onPress={() => navigation.navigate('VideoDetail', { videoId: v.id })} />
-            )}
-          />
-        )}
-      </Reveal>
-
-      <Reveal index={5} style={{ marginTop: 48 }}>
-        <SectionTitle title="Para você" />
-        {forYou.error ? (
-          <ErrorState compact onRetry={forYou.reload} />
-        ) : forYou.loading ? (
-          <View style={{ paddingHorizontal: layout.gutter }}>
-            <Skeleton height={72} radius={8} />
-          </View>
-        ) : forYou.data?.length === 0 ? (
-          <EmptyState
-            compact
-            title="Escolha seus ídolos."
-            message="Siga jogadores no perfil para receber recomendações."
-            actionLabel="Ir para o perfil"
-            onAction={() => navigation.navigate('Tabs', { screen: 'Perfil' })}
-          />
-        ) : (
-          forYou.data
-            ?.slice(0, 4)
-            .map((r) =>
-              r.kind === 'video' ? (
-                <NewsRow
-                  key={`v-${r.item.id}`}
-                  video
-                  title={r.item.title}
-                  imageKey={r.item.imageKey}
-                  imageUri={r.item.thumbnailUrl}
-                  meta={formatDuration(r.item.durationSec)}
-                  reason={r.reason.charAt(0).toLowerCase() + r.reason.slice(1)}
-                  onPress={() => navigation.navigate('VideoDetail', { videoId: r.item.id })}
-                />
-              ) : (
-                <NewsRow
-                  key={`n-${r.item.id}`}
-                  title={r.item.title}
-                  imageKey={r.item.imageKey}
-                  meta={`${r.item.readMinutes} min`}
-                  reason={r.reason.charAt(0).toLowerCase() + r.reason.slice(1)}
-                  onPress={() => navigation.navigate('NewsDetail', { articleId: r.item.id })}
-                />
-              )
-            )
-        )}
+        <FlaTVHome videos={videos} forYou={forYou} />
       </Reveal>
 
       {/* Assinatura discreta no fim do feed. */}
