@@ -54,6 +54,30 @@ export interface MembershipPlan {
   /** true quando o preço é estimado (fonte não divulgou o valor atualizado). */
   priceIsEstimate?: boolean;
   benefits: string[];
+  /** Para quem é, numa linha ("Para quem torce longe do Rio"). */
+  tagline: string;
+  /** Os três números que definem o plano (desconto, fila, convidados...). */
+  facts: PlanFact[];
+  /** Cada benefício explicado, para a tela do plano. */
+  details: { title: string; text: string }[];
+}
+
+export interface PlanFact {
+  /** Número curto em Anybody ("65%", "2º"). */
+  value: string;
+  label: string;
+}
+
+/** Desconto de sócio para usar agora (cupom). Parceiros são genéricos e demonstrativos. */
+export interface MemberCoupon {
+  id: string;
+  value: string;
+  label: string;
+  /** Onde vale ("Loja do Fla", "Rede de parceiros"). */
+  where: string;
+  /** Abre uma tela do app; sem ela, o cupom mostra o código. */
+  route?: 'Store';
+  isDemo: true;
 }
 
 /** Metadados do programa de sócio e das fontes consultadas. */

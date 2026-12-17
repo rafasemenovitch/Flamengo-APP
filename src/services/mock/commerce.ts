@@ -1,8 +1,9 @@
 import { demoMember } from './demoScenario';
-import { BENEFITS, MEMBERSHIP_PLANS, MEMBERSHIP_PROGRAM, PRODUCTS } from '@/data/demo/commerce';
+import { seatMapDemo } from './seatmapDemo';
+import { BENEFITS, MEMBER_COUPONS, MEMBERSHIP_PLANS, MEMBERSHIP_PROGRAM, PRODUCTS } from '@/data/demo/commerce';
 import { DEMO_MEMBERSHIP } from '@/data/demo/fan';
 import type { MembershipService, StoreService } from '@/services/adapters';
-import type { Cart, CartItem } from '@/types/commerce';
+import type { Cart, CartItem, Membership } from '@/types/commerce';
 import { delay, newId, NotFoundError } from './utils';
 
 const FREE_SHIPPING_FROM = 299;
@@ -73,11 +74,27 @@ export function createMockStoreService(): StoreService {
   };
 }
 
+/**
+ * O plano do torcedor de demonstração mora no mesmo lugar que o mapa de compra lê
+ * (`seatMapDemo.planId`): trocar de plano aqui muda o preço dos ingressos lá.
+ */
+function currentMembership(): Membership | null {
+  if (!demoMember.get()) return null;
+  return { ...DEMO_MEMBERSHIP, planId: seatMapDemo.get().planId ?? DEMO_MEMBERSHIP.planId };
+}
+
 export function createMockMembershipService(): MembershipService {
   return {
     getPlans: async () => delay(MEMBERSHIP_PLANS),
-    getMembership: async () => delay(demoMember.get() ? DEMO_MEMBERSHIP : null),
+    getMembership: async () => delay(currentMembership()),
     getBenefits: async () => delay(BENEFITS),
     getProgramInfo: async () => delay(MEMBERSHIP_PROGRAM, 100),
+    getCoupons: async () => delay(demoMember.get() ? MEMBER_COUPONS : []),
+    async changePlan(planId) {
+      if (!MEMBERSHIP_PLANS.some((p) => p.id === planId)) throw new NotFoundError('Plano', planId);
+      seatMapDemo.set({ planId });
+      demoMember.set(true);
+      return delay(currentMembership()!, 600);
+    },
   };
 }

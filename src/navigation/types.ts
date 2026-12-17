@@ -44,6 +44,8 @@ export type RootStackParamList = {
   Cart: undefined;
   CheckoutResult: { orderId: string; total: number; kind: 'store' | 'tickets' };
   Membership: undefined;
+  /** `confirm`: abre já pedindo a confirmação de assinar ou trocar. */
+  MembershipPlan: { planId: string; confirm?: boolean };
   Gamification: { goalId?: string } | undefined;
   Trail: { tab?: 'trilha' | 'ganhar' | 'extrato' } | undefined;
   Rankings: undefined;

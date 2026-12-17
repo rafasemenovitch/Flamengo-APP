@@ -26,6 +26,7 @@ import { CartScreen } from '@/features/nation/store/CartScreen';
 import { CheckoutResultScreen } from '@/features/nation/store/CheckoutResultScreen';
 import { CommunityScreen } from '@/features/nation/CommunityScreen';
 import { GamificationScreen } from '@/features/nation/gamification/GamificationScreen';
+import { MembershipPlanScreen } from '@/features/nation/MembershipPlanScreen';
 import { MembershipScreen } from '@/features/nation/MembershipScreen';
 import { PassportScreen } from '@/features/nation/gamification/PassportScreen';
 import { ProductScreen } from '@/features/nation/store/ProductScreen';
@@ -119,6 +120,7 @@ export function RootNavigator() {
           options={{ gestureEnabled: false }}
         />
         <Stack.Screen name="Membership" component={MembershipScreen} />
+        <Stack.Screen name="MembershipPlan" component={MembershipPlanScreen} />
         <Stack.Screen
           name="Gamification"
           component={GamificationScreen}

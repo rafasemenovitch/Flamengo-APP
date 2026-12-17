@@ -67,7 +67,7 @@ export function HeroMatchCard({ match, loading }: { match?: MatchDetail; loading
                 {when(match.kickoff)} · {formatTime(match.kickoff)}
               </Text>
             ) : (
-              <DemoBadge />
+              <DemoBadge onMedia />
             )}
           </View>
 

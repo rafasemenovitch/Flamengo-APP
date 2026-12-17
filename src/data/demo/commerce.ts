@@ -1,4 +1,4 @@
-import type { Benefit, MembershipPlan, MembershipProgramInfo, Product } from '@/types/commerce';
+import type { Benefit, MemberCoupon, MembershipPlan, MembershipProgramInfo, Product } from '@/types/commerce';
 import type { SectorOffer } from '@/types/tickets';
 import { demoDate } from './clock';
 
@@ -144,6 +144,19 @@ export const MEMBERSHIP_PLANS: MembershipPlan[] = [
     ticketDiscountPct: 0,
     audience: 'Para quem mora fora do Rio ou acompanha o time como visitante',
     guests: 'Até 2 por jogo',
+    tagline: 'Para quem torce longe do Rio',
+    facts: [
+      { value: '4º', label: 'na fila de compra' },
+      { value: '2', label: 'jogos por ano no Maracanã' },
+      { value: '2', label: 'convidados por jogo' },
+    ],
+    details: [
+      { title: 'Prioridade fora do Rio', text: 'Nos jogos do Flamengo como visitante, fora do estado, você compra antes do público geral.' },
+      { title: '2 jogos por ano no Maracanã', text: 'Vale qualquer jogo da temporada, menos semifinais e finais.' },
+      { title: 'Pré-venda', text: '10% dos ingressos de cada jogo ficam reservados para sócios.' },
+      { title: 'Convidados', text: 'Até 2 por jogo.' },
+      { title: 'Parceiros e embaixadas', text: 'Descontos na rede de parceiros e nas embaixadas da Nação pelo Brasil. As ofertas mudam ao longo do ano.' },
+    ],
     benefits: [
       'Prioridade em jogos como visitante, fora do RJ',
       'Até 2 jogos por ano no Maracanã (exceto semifinais e finais)',
@@ -160,6 +173,19 @@ export const MEMBERSHIP_PLANS: MembershipPlan[] = [
     ticketPriority: 3,
     ticketDiscountPct: 60,
     guests: '1 convidado + opcionais',
+    tagline: 'Para ir a alguns jogos no Maracanã',
+    facts: [
+      { value: '60%', label: 'na inteira' },
+      { value: '3º', label: 'na fila de compra' },
+      { value: '1', label: 'convidado' },
+    ],
+    details: [
+      { title: '60% na inteira', text: 'Desconto sobre o preço da inteira em todo jogo do Flamengo no Maracanã.' },
+      { title: 'Nível 3 na fila', text: 'Na pré-venda, você compra depois do Maraca 1 e do Maraca 2. No mesmo nível, quem é sócio há mais tempo compra antes.' },
+      { title: 'Pré-venda', text: '10% dos ingressos de cada jogo ficam reservados para sócios.' },
+      { title: 'Pacote Maracanã', text: 'Acesso ao pacote de jogos da temporada, pela ordem da fila.' },
+      { title: 'Convidados', text: '1 convidado, com opcionais pagos à parte.' },
+    ],
     benefits: [
       '60% de desconto sobre a inteira no Maracanã',
       'Prioridade nível 3 na compra',
@@ -178,6 +204,20 @@ export const MEMBERSHIP_PLANS: MembershipPlan[] = [
     ticketDiscountPct: 65,
     highlight: 'Equilíbrio',
     guests: '2 convidados + 2 opcionais (R$ 60/mês cada)',
+    tagline: 'Para quem vai a quase todo jogo',
+    facts: [
+      { value: '65%', label: 'na inteira' },
+      { value: '2º', label: 'na fila de compra' },
+      { value: '2', label: 'convidados' },
+    ],
+    details: [
+      { title: '65% na inteira', text: 'Desconto sobre o preço da inteira em todo jogo do Flamengo no Maracanã.' },
+      { title: 'Nível 2 na fila', text: 'Na pré-venda, só o Maraca 1 compra antes de você. No mesmo nível, quem é sócio há mais tempo compra antes.' },
+      { title: 'Pré-venda', text: '10% dos ingressos de cada jogo ficam reservados para sócios.' },
+      { title: 'Pacote Maracanã', text: 'Acesso ao pacote de jogos da temporada, pela ordem da fila.' },
+      { title: 'Caminho para o Maraca 1', text: 'Quando abre vaga no Maraca 1, você tem prioridade para migrar.' },
+      { title: 'Convidados', text: '2 convidados e mais 2 opcionais, por R$ 60/mês cada.' },
+    ],
     benefits: [
       '65% de desconto sobre a inteira no Maracanã',
       'Prioridade nível 2 na compra',
@@ -196,6 +236,19 @@ export const MEMBERSHIP_PLANS: MembershipPlan[] = [
     ticketDiscountPct: 75,
     highlight: 'Vagas limitadas',
     guests: 'Até 3 convidados (R$ 60/mês cada)',
+    tagline: 'Seu lugar garantido a temporada inteira',
+    facts: [
+      { value: '75%', label: 'na inteira' },
+      { value: '1º', label: 'na fila de compra' },
+      { value: '3', label: 'convidados' },
+    ],
+    details: [
+      { title: 'Lugar garantido', text: 'Seu lugar no Maracanã está reservado em todos os jogos do Flamengo como mandante, o ano todo.' },
+      { title: '75% na inteira', text: 'Desconto sobre o preço da inteira em todo jogo do Flamengo no Maracanã.' },
+      { title: 'Primeiro na fila', text: 'Prioridade máxima na compra de todos os jogos como mandante no Maracanã.' },
+      { title: 'Pacote Maracanã', text: 'Prioridade na compra do pacote de jogos da temporada.' },
+      { title: 'Convidados', text: 'Até 3, por R$ 60/mês cada.' },
+    ],
     benefits: [
       'Garantia do seu lugar o ano todo no Maracanã',
       '75% de desconto sobre a inteira',
@@ -204,6 +257,16 @@ export const MEMBERSHIP_PLANS: MembershipPlan[] = [
       'Prioridade na compra do Pacote Maracanã',
     ],
   },
+];
+
+/**
+ * Descontos de sócio para usar agora. O da Loja é o mesmo dos produtos (`memberDiscountPct`);
+ * os de parceiros são genéricos e demonstrativos (sem marca, código sempre DEMONSTRATIVO).
+ */
+export const MEMBER_COUPONS: MemberCoupon[] = [
+  { id: 'c-loja', value: '15%', label: 'em produtos', where: 'Loja do Fla', route: 'Store', isDemo: true },
+  { id: 'c-restaurante', value: '10%', label: 'em dia de jogo', where: 'Restaurantes', isDemo: true },
+  { id: 'c-academia', value: '20%', label: 'na mensalidade', where: 'Academias', isDemo: true },
 ];
 
 /** Benefícios do programa (fontes acima). Os de parceiros variam e são ilustrativos. */

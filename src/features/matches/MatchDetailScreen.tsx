@@ -83,7 +83,7 @@ export function MatchDetailScreen({ route }: RootScreenProps<'MatchDetail'>) {
             {live ? (
               <LiveIndicator minute={m.status === 'halftime' ? 'Intervalo' : m.liveMinute} />
             ) : (
-              <DemoBadge />
+              <DemoBadge onMedia />
             )}
           </View>
           <ScoreBoard match={m} onMedia size="xl" />

@@ -61,11 +61,38 @@ export function Badge({ label, tone = 'neutral', icon, style }: BadgeProps) {
   );
 }
 
-/** Selo DEMO (especificação 12.16): tudo que é simulado. Máximo 1 por objeto. */
-export function DemoBadge({ style, label = 'Demo' }: { style?: StyleProp<ViewStyle>; label?: string }) {
+/**
+ * Marca de conteúdo simulado: etiqueta neutra e discreta (texto e contorno finos, sem cor de
+ * alerta nem ícone), para avisar sem competir com o conteúdo. `onMedia` sobre foto ou vermelho.
+ * Máximo 1 por objeto.
+ */
+export function DemoBadge({
+  style,
+  label = 'Demonstrativo',
+  onMedia,
+}: {
+  style?: StyleProp<ViewStyle>;
+  label?: string;
+  onMedia?: boolean;
+}) {
+  const { colors, radius } = useTheme();
   return (
-    <View accessible accessibilityLabel="Conteúdo demonstrativo, sem validade real">
-      <Badge label={label} tone="demo" icon="flask-outline" style={style} />
+    <View
+      accessible
+      accessibilityLabel="Conteúdo demonstrativo, sem validade real"
+      style={[
+        styles.pill,
+        {
+          borderRadius: radius.s,
+          borderWidth: 1,
+          borderColor: onMedia ? 'rgba(255,255,255,0.32)' : colors.lineHairline,
+        },
+        style,
+      ]}
+    >
+      <Text variant="labelTab" style={{ color: onMedia ? 'rgba(255,255,255,0.78)' : colors.inkTertiary }}>
+        {label}
+      </Text>
     </View>
   );
 }
