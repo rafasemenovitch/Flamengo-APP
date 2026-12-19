@@ -99,8 +99,8 @@ describe('especificação do Maracanã', () => {
   });
 
   it('mantém as arquibancadas dentro da fachada e abaixo da cobertura', () => {
-    // a cobertura real continua na especificação (opcional), desligada na cena de compra
-    expect(maracana.scene).toEqual({ roof: false, surroundings: false });
+    // a cobertura real aparece na vista do lugar (a escolha do lugar é no mapa, sem cobertura)
+    expect(maracana.scene).toEqual({ roof: true, surroundings: false });
     const roofHeight = maracana.roof!.outerHeight;
     for (const t of maracana.tiers) {
       expect(t.frontHeight + t.rows * t.riser).toBeLessThanOrEqual(roofHeight - 1);
