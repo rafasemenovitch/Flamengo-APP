@@ -192,7 +192,7 @@ export const StadiumSpecSchema = z.object({
     mix: z.record(z.string(), z.object({ front: z.array(z.number()), back: z.array(z.number()) })),
     ...Provenance,
   }),
-  /** Cobertura real (opcional; desligada na cena de compra por `scene.roof`). */
+  /** Cobertura real (opcional; ligada ou não na cena da vista do lugar por `scene.roof`). */
   roof: z
     .object({
       /** Abertura central (contorno interno da membrana). */

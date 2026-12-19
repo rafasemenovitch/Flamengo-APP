@@ -91,8 +91,9 @@ além do Oeste Inferior e do Maracanã Mais. Como as regras mudam, `seatingRule`
 
 ## Cena de compra: o que fica de fora e o acabamento
 
-- **Cobertura:** os dados reais continuam em `roof` (contornos do OSM, alturas estimadas), mas a cena de compra a
-  desliga (`scene.roof: false`): a pessoa precisa ver as cadeiras e o campo de cima para escolher.
+- **Cobertura:** `roof` (contornos do OSM, alturas estimadas). Ficou desligada enquanto a cena 3D servia para escolher o
+  lugar de cima; desde a unificação a escolha é no mapa e a cena só mostra a vista do lugar, então a cobertura voltou
+  (`scene.roof: true`, 12/2026).
 - **Entorno:** ruas, prédios, árvores, trilhos e relevo (OSM) foram para `seatmap/web/arquivo/entorno/`, sem uso,
   como material para o Modo Maracanã (`scene.surroundings: false`).
 - **Anel branco e fachada baixa** (`rim`): acabamento da cena, não um elemento real do estádio (`estimado`). As 60

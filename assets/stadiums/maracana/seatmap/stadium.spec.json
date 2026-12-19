@@ -9431,7 +9431,7 @@
   "note": "Acabamento da cena de compra (sem a cobertura): anel branco no topo e fachada baixa com as 60 pilastras dos eixos estruturais."
  },
  "scene": {
-  "roof": false,
+  "roof": true,
   "surroundings": false
  },
  "columns": {

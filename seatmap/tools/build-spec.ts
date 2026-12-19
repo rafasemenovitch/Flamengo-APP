@@ -510,7 +510,7 @@ const spec: StadiumSpecInput = {
     confidence: 'estimado',
     note: 'Acabamento da cena de compra (sem a cobertura): anel branco no topo e fachada baixa com as 60 pilastras dos eixos estruturais.',
   },
-  scene: { roof: false, surroundings: false },
+  scene: { roof: true, surroundings: false },
   columns: {
     count: 60,
     startAngle: 270,
