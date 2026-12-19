@@ -1,9 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
+import { useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { LiveIndicator, Monogram, Text, useTheme } from '@/design-system';
+import { membershipDemo } from '@/services/mock/commerce';
 import { useDemoMember } from '@/hooks/useMatch';
 import { DEMO_SCENARIOS, IS_DEMO, type DemoScenario } from '@/services';
 import { useAppState } from '@/state/AppStateProvider';
@@ -213,23 +215,28 @@ export function DemoControlsSheet({
 function MemberToggle() {
   const { colors } = useTheme();
   const [isMember, setMember] = useDemoMember();
+  const [overdue, setOverdue] = useState(membershipDemo.isOverdue());
+  useEffect(() => membershipDemo.subscribe(setOverdue), []);
+  const state = !isMember ? 'nao' : overdue ? 'atrasado' : 'socio';
   return (
     <View style={{ marginTop: 12, gap: 8 }}>
       <Text variant="titleL">Torcedor</Text>
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {(
           [
-            [true, 'Sócio'],
-            [false, 'Não sócio'],
+            ['socio', 'Sócio'],
+            ['atrasado', 'Atrasado'],
+            ['nao', 'Não sócio'],
           ] as const
         ).map(([v, label]) => {
-          const on = v === isMember;
+          const on = v === state;
           return (
             <Pressable
               key={label}
               onPress={() => {
                 haptic.select();
-                setMember(v);
+                setMember(v !== 'nao');
+                membershipDemo.setOverdue(v === 'atrasado');
               }}
               accessibilityRole="radio"
               accessibilityState={{ selected: on }}

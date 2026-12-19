@@ -66,6 +66,18 @@ Plano completo e critérios de aceite: `docs/maracana/`. Trabalho em fases; cada
 - Critérios, confiança e quem pode ser resposta: `src/data/cria/SOURCES.md`, conferidos por `src/__tests__/criaData.test.ts`. Nunca inventar número: o que não tem fonte fica fora.
 - Não coletar do Flaestatística nem do Transfermarkt: os dois bloqueiam robôs de IA no `robots.txt`.
 
+## Loja (produtos da Loja Oficial)
+
+- O catálogo (`src/data/store/catalog.ts`) é **gerado** por `npm run loja:data` (`tools/loja/`): lê o mapa do site e as páginas de produto de flamengo.com.br/loja. Não editar à mão. Fontes e regras: `src/data/store/SOURCES.md`.
+- Respeitar o `robots.txt`: nada em `/api/*`, `/loja/busca/*`, `/entrar`, `/minha-conta`. Uma página por segundo, com cache de um dia.
+- Preço, preço anterior, parcelas, tamanhos com estoque, fotos e descrição são reais (da data da leitura). Cupom de sócio (15%) e frete são demonstrativos e aparecem assim na tela. Fotos vêm do servidor de imagens da loja, reduzidas (`productImage`), em quadro `bgProduct`.
+
+## Pagamentos
+
+- Estrutura pronta, cobrança simulada: `PaymentsService` (`src/services/adapters/`), regras de cartão em `src/services/payments/card.ts`, telas em `src/features/payments/`. Plano para o provedor real: `docs/pagamentos/README.md`.
+- O número do cartão **nunca** é guardado nem enviado ao nosso servidor: só bandeira, final, nome, validade e token. A chave secreta do provedor só existe como secret do Supabase.
+- Loja, ingressos e mensalidade do sócio pagam pelo mesmo serviço. Sócio com mensalidade em aberto perde pré-venda e cupons até pagar. Código Pix da demonstração é sempre "DEMONSTRATIVO".
+
 ## API de futebol (API-Football, plano gratuito)
 
 Limites: 100 chamadas/dia (zera 00:00 UTC) e 10 chamadas/minuto. Estourar pode bloquear a chave.

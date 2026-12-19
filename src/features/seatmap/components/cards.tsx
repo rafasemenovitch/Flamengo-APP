@@ -281,7 +281,10 @@ export function HoldSummary({
   onConfirm,
   onCancel,
   busy,
+  payment,
 }: {
+  /** Cartão que paga (null: falta cadastrar) e como trocar. */
+  payment?: { label: string | null; onChange: () => void };
   expiresAt: string;
   onExpire: () => void;
   match: string;
@@ -328,11 +331,22 @@ export function HoldSummary({
         {extra?.on ? row(`${quantity} × Espaço Fla+`, formatCurrency(extra.price * quantity)) : null}
         <View style={{ borderTopWidth: 1, borderColor: colors.lineHairline }}>{row('Total', formatCurrency(total), true)}</View>
       </View>
+      {payment ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <View style={{ flex: 1 }}>
+            <Text variant="bodyS" tone="secondary">
+              Pagamento
+            </Text>
+            <Text variant="titleS">{payment.label ?? 'Nenhum cartão cadastrado'}</Text>
+          </View>
+          <Button label={payment.label ? 'Trocar' : 'Cadastrar'} variant="link" onPress={payment.onChange} />
+        </View>
+      ) : null}
       <Text variant="bodyS" tone="secondary">
         Compra simulada: nada é cobrado e o ingresso não vale para entrar.
       </Text>
       <View style={{ gap: 10 }}>
-        <Button label="Confirmar compra simulada" onPress={onConfirm} loading={busy} fullWidth />
+        <Button label={payment?.label ? `Pagar ${formatCurrency(total)}` : 'Confirmar compra simulada'} onPress={onConfirm} loading={busy} fullWidth />
         <Button label="Cancelar" variant="secondary" onPress={onCancel} fullWidth />
       </View>
     </View>

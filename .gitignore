@@ -23,3 +23,4 @@ tools/cria/.cache/
 
 # Claude Code: preferências locais de cada pessoa
 .claude/settings.local.json
+tools/loja/.cache/

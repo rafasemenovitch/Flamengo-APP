@@ -1,20 +1,20 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Button, DemoBadge, EmptyState, Screen, Text, TreatedImage, useTheme } from '@/design-system';
+import { Button, EmptyState, Screen, Text, useTheme } from '@/design-system';
+import { ProductPhoto } from './StoreParts';
 import { services } from '@/services';
 import { useAppState } from '@/state/AppStateProvider';
 import { formatCurrency } from '@/utils/format';
 
-/** Carrinho: itens em linhas, resumo curto e checkout SIMULADO (sem dados de cartão). */
+/** Carrinho: itens em linhas, resumo curto e o caminho para a finalização (entrega e pagamento). */
 export function CartScreen() {
   const navigation = useNavigation();
   const { colors, layout, radius } = useTheme();
   const { cart, setCart } = useAppState();
-  const [paying, setPaying] = useState(false);
 
   useEffect(() => {
     services.store.getCart().then(setCart);
@@ -22,17 +22,6 @@ export function CartScreen() {
 
   const update = async (productId: string, size: string | undefined, qty: number) =>
     setCart(await services.store.updateQuantity(productId, size, qty));
-
-  const checkout = async () => {
-    setPaying(true);
-    try {
-      const order = await services.store.checkout();
-      setCart(await services.store.getCart());
-      navigation.navigate('CheckoutResult', { orderId: order.orderId, total: order.total, kind: 'store' });
-    } finally {
-      setPaying(false);
-    }
-  };
 
   if (cart && cart.items.length === 0) {
     return (
@@ -68,7 +57,7 @@ export function CartScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bgCanvas }}>
-      <Screen title="Carrinho" headerRight={<DemoBadge />}>
+      <Screen title="Carrinho">
         <View style={{ borderTopWidth: 1, borderColor: colors.lineHairline }}>
           {cart?.items.map((i) => (
             <View
@@ -82,17 +71,13 @@ export function CartScreen() {
                 borderColor: colors.lineHairline,
               }}
             >
-              <TreatedImage
-                imageKey={i.product.imageKey}
-                aspect="square"
-                style={{ width: 72, height: 72, borderRadius: radius.s }}
-              />
+              <ProductPhoto product={i.product} size={72} style={{ width: 72, borderRadius: radius.s }} />
               <View style={{ flex: 1, gap: 4 }}>
                 <Text variant="titleS" numberOfLines={2}>
                   {i.product.name}
                 </Text>
                 <Text variant="numericTable" tone="secondary">
-                  {i.size ? `${i.size} · ` : ''}
+                  {i.size && i.size !== 'UN' ? `${i.size} · ` : ''}
                   {formatCurrency(i.lineTotal)}
                 </Text>
               </View>
@@ -115,7 +100,7 @@ export function CartScreen() {
           <View style={{ padding: layout.gutter, gap: 8 }}>
             {[
               ['Subtotal', formatCurrency(cart.subtotal)],
-              ['Desconto de sócio', `− ${formatCurrency(cart.memberDiscount)}`],
+              ...(cart.memberDiscount > 0 ? [['Cupom de sócio (15%)', `− ${formatCurrency(cart.memberDiscount)}`]] : []),
               ['Frete', cart.shipping === 0 ? 'Grátis' : formatCurrency(cart.shipping)],
             ].map(([k, v]) => (
               <View key={k} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -127,6 +112,9 @@ export function CartScreen() {
             ))}
           </View>
         )}
+        <Text variant="bodyS" tone="tertiary" style={{ paddingHorizontal: layout.gutter }}>
+          Preços da Loja Oficial. Cupom de sócio e frete são demonstrativos.
+        </Text>
         <View style={{ height: 120 }} />
       </Screen>
 
@@ -146,7 +134,7 @@ export function CartScreen() {
           <Text variant="displayM" style={{ flex: 1 }}>
             {formatCurrency(cart?.total ?? 0)}
           </Text>
-          <Button label="Finalizar" onPress={checkout} loading={paying} disabled={!cart?.items.length} />
+          <Button label="Finalizar" onPress={() => navigation.navigate('StoreCheckout')} disabled={!cart?.items.length} />
         </View>
       </SafeAreaView>
     </View>

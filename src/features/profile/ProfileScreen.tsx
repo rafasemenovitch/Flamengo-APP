@@ -33,6 +33,7 @@ import type { ContentCategory } from '@/types/content';
 import type { HistoryEntry } from '@/types/fan';
 import { formatFullDate } from '@/utils/format';
 import { PlayerAvatar } from '@/features/shared/PlayerAvatar';
+import { cardTitle } from '@/features/payments/PaymentParts';
 
 /**
  * Perfil: quem é o torcedor (dados, acesso ao estádio, sócio, passaporte,
@@ -51,6 +52,8 @@ export function ProfileScreen() {
   const trophyRoom = useAsync(() => services.gamification.getTrophyRoom(), [isFocused]);
   const squad = useAsync(() => services.matches.getSquad());
   const face = useAsync(() => services.profile.getFaceEnrollment(), [isFocused]);
+  const cards = useAsync(() => services.payments.getCards(), [isFocused]);
+  const defaultCard = cards.data?.find((c) => c.isDefault) ?? cards.data?.[0];
   const plan = plans.data?.find((p) => p.id === membership.data?.planId);
 
   if (!profile)
@@ -114,6 +117,12 @@ export function ProfileScreen() {
               )
             }
             onPress={() => navigation.navigate('FaceEnrollment')}
+          />
+          <ListItem
+            icon="card-outline"
+            title="Formas de pagamento"
+            subtitle={defaultCard ? `${cardTitle(defaultCard)} e Pix` : 'Pix · cadastre um cartão'}
+            onPress={() => navigation.navigate('PaymentMethods')}
           />
         </ListGroup>
       </View>

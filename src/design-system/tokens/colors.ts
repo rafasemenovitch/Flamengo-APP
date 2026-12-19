@@ -37,6 +37,8 @@ interface IdentityTokens {
   bgRaised2: string;
   /** Blocos vermelhos de destaque (dia de jogo, comemoração, fundo de foto). */
   bgRed: string;
+  /** Quadro das fotos de produto da loja (fundo branco das fotos oficiais), nos dois temas. */
+  bgProduct: string;
   inkPrimary: string;
   inkSecondary: string;
   /** Legendas e inativos. Nunca em texto essencial abaixo de 13px. */
@@ -145,6 +147,7 @@ export const darkColors: ThemeColors = withLegacy({
   bgRaised: palette.ink900,
   bgRaised2: palette.ink850,
   bgRed: palette.red600,
+  bgProduct: palette.white,
   inkPrimary: palette.ink50,
   inkSecondary: palette.ink300,
   inkTertiary: palette.ink500,
@@ -178,6 +181,7 @@ export const lightColors: ThemeColors = withLegacy({
   bgRaised: '#FFFFFF',
   bgRaised2: '#EAEAEA',
   bgRed: palette.red600,
+  bgProduct: palette.white,
   inkPrimary: palette.ink950,
   inkSecondary: '#4E4E55',
   inkTertiary: '#6B6B73',

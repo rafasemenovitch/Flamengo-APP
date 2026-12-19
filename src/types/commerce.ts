@@ -1,19 +1,32 @@
-export type ProductCategory = 'camisas' | 'treino' | 'casual' | 'acessorios' | 'infantil';
+/** Seções da loja no app (a Loja Oficial tem mais níveis; ver tools/loja/build.ts). */
+export type ProductCategory = 'mantos' | 'roupas' | 'infantil' | 'bones' | 'acessorios';
 
-export interface Product {
+/** Produto da Loja Oficial (gerado por `npm run loja:data`): preço e estoque reais da data da leitura. */
+export interface StoreProduct {
   id: string;
+  slug: string;
   name: string;
-  category: ProductCategory;
+  brand: string;
+  section: ProductCategory;
+  /** Caminho na Loja Oficial ("Mantos", "Jogo 1", "Masculino"). */
+  path: string[];
   price: number;
   /** Preço anterior, quando em promoção. */
-  compareAtPrice?: number;
-  sizes?: string[];
-  description: string;
-  imageKey: string;
-  tag?: 'Lançamento' | 'Mais vendido' | 'Promoção' | 'Exclusivo sócio';
-  /** Desconto para sócio-torcedor, em %. */
-  memberDiscountPct: number;
+  listPrice: number | null;
+  /** Parcelamento sem juros como a loja mostra. */
+  installments: { count: number; value: number } | null;
+  sizes: { label: string; available: boolean }[];
+  /** Fotos no servidor de imagens da loja (tamanho escolhido na tela). */
+  images: string[];
+  description: string[];
+  details: string[];
+  /** Personalização com nome e número (feita no site oficial). */
+  personalization: boolean;
+  /** Página do produto na Loja Oficial. */
+  url: string;
 }
+
+export type Product = StoreProduct;
 
 export interface CartItem {
   productId: string;
@@ -24,14 +37,27 @@ export interface CartItem {
 export interface Cart {
   items: (CartItem & { product: Product; lineTotal: number })[];
   subtotal: number;
+  /** Cupom de sócio (demonstrativo): 15% para sócio em dia. */
   memberDiscount: number;
   shipping: number;
   total: number;
 }
 
+export interface ShippingAddress {
+  cep: string;
+  street: string;
+  number: string;
+  complement?: string;
+  district: string;
+  city: string;
+  state: string;
+}
+
 export interface OrderResult {
   orderId: string;
   total: number;
+  /** "Visa •••• 4242 em 3x" ou "Pix". */
+  paidWith?: string;
   createdAt: string;
   isDemo: true;
 }
@@ -98,7 +124,22 @@ export interface Membership {
   status: 'active' | 'pending' | 'expired';
   /** Pontos de prioridade para compra de ingressos. */
   priorityPoints: number;
+  /** Mensalidade: quanto, quando, em qual cartão e o que está em aberto. */
+  billing?: MembershipBilling;
   isDemo: true;
+}
+
+export interface MembershipBilling {
+  amount: number;
+  /** Dia do mês em que a mensalidade é cobrada. */
+  dueDay: number;
+  /** Próxima cobrança (AAAA-MM-DD). */
+  nextDue: string;
+  cardId: string | null;
+  /** "Visa •••• 4242" */
+  cardLabel: string | null;
+  /** Mensalidade vencida e não paga: tira o sócio da pré-venda até pagar. */
+  overdue: { label: string; amount: number; dueDate: string } | null;
 }
 
 export interface Benefit {

@@ -42,8 +42,14 @@ export type RootStackParamList = {
   Store: { category?: ProductCategory } | undefined;
   Product: { productId: string };
   Cart: undefined;
-  CheckoutResult: { orderId: string; total: number; kind: 'store' | 'tickets' };
+  StoreCheckout: undefined;
+  CheckoutResult: { orderId: string; total: number; kind: 'store' | 'tickets'; paidWith?: string };
   Membership: undefined;
+  // Pagamentos
+  /** `purpose: 'mensalidade'`: escolher o cartão que paga a mensalidade do sócio. */
+  PaymentMethods: { purpose?: 'mensalidade' | 'compra' } | undefined;
+  AddCard: { purpose?: 'mensalidade' | 'compra' } | undefined;
+  PayDues: undefined;
   /** `confirm`: abre já pedindo a confirmação de assinar ou trocar. */
   MembershipPlan: { planId: string; confirm?: boolean };
   Gamification: { goalId?: string } | undefined;

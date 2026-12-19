@@ -5,7 +5,7 @@
  * carteira, oferta de cadastro facial e a lista acessível.
  */
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, BackHandler, Image, Platform, Pressable, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -18,6 +18,10 @@ import { StadiumLayout } from '@/services/seatmap/layout';
 import { bestSeats, nearestGroup, seatState } from '@/services/seatmap/occupancy';
 import type { Hold, MatchSeatMap } from '@/services/seatmap/SeatMapService';
 import { formatCurrency, formatMatchDate } from '@/utils/format';
+import { cardTitle } from '@/features/payments/PaymentParts';
+import type { SavedCard } from '@/types/payments';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { RootStackParamList } from '@/navigation/types';
 import { haptic } from '@/utils/haptics';
 
 import compraDark from '../../../map/styles/compra-dark.json';
@@ -479,11 +483,39 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
       return m.back;
     });
   }, []);
+  // cartão que paga os ingressos: o padrão; "Trocar" escolhe outro e volta
+  const [payCard, setPayCard] = useState<SavedCard | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      let alive = true;
+      void services.payments.getCards().then((list) => alive && setPayCard(list.find((c) => c.isDefault) ?? list[0] ?? null));
+      return () => {
+        alive = false;
+      };
+    }, [])
+  );
   const confirm = async () => {
     if (mode.kind !== 'hold' || !map) return;
+    if (!payCard) {
+      navigation.navigate('AddCard' as never);
+      return;
+    }
     setBusy(true);
     try {
       const member = map.prices[mode.hold.sectorId]?.planName != null;
+      const hs = sector(mode.hold.sectorId)!;
+      const total = map.prices[hs.id]!.plan * mode.hold.quantity + (hs.extras.includes('espaco-fla-plus') && extra ? map.espacoFlaPlus * mode.hold.quantity : 0);
+      const paid = await services.payments.pay({
+        amount: total,
+        description: `Ingressos · ${matchLine}`,
+        purpose: 'ingresso',
+        choice: { kind: 'card', cardId: payCard.id, installments: 1 },
+      });
+      if (paid.status !== 'approved') {
+        haptic.error();
+        setNotice(paid.reason ?? 'Pagamento recusado. Tente outro cartão.');
+        return;
+      }
       const result = await services.seatmap.confirmPurchase(mode.hold.id, { type: member ? 'member' : 'full', espacoFlaPlus: extra });
       haptic.success();
       const seatIds = mode.hold.seatIds;
@@ -651,6 +683,10 @@ export function SeatMapScreen({ matchId, fallback }: { matchId: string; fallback
           onConfirm={confirm}
           onCancel={cancelHold}
           busy={busy}
+          payment={{
+            label: payCard ? cardTitle(payCard) : null,
+            onChange: () => (navigation as unknown as NativeStackNavigationProp<RootStackParamList>).navigate('PaymentMethods', { purpose: 'compra' }),
+          }}
         />
       </View>
     );

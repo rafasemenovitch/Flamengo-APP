@@ -1,18 +1,15 @@
-import { useFocusEffect, useNavigation } from '@react-navigation/native';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { useFocusEffect } from '@react-navigation/native';
 import { useCallback, useRef } from 'react';
 import { Linking, View } from 'react-native';
 
-import { Button, ErrorState, ListGroup, ListItem, Screen, SectionTitle, Skeleton, Text, useTheme } from '@/design-system';
+import { Button, ErrorState, Screen, SectionTitle, Skeleton, Text, useTheme } from '@/design-system';
 import { useAsync } from '@/hooks/useAsync';
-import type { RootStackParamList } from '@/navigation/types';
 import { services } from '@/services';
 import type { MembershipPlan } from '@/types/commerce';
 import { formatNumber } from '@/utils/format';
 import { MemberCard, planShortName } from './MemberCard';
-import { CouponRail, FactRow, PlanRow, PresaleBlock } from './MembershipParts';
+import { BillingBlock, CouponRail, FactRow, OverdueBlock, PlanDetails, PlanRow, PresaleBlock, StatusLine } from './MembershipParts';
 
-type Nav = NativeStackNavigationProp<RootStackParamList>;
 
 const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 /** "2026-11-06" → "novembro de 2026". */
@@ -38,7 +35,6 @@ async function nextPresale(plan: MembershipPlan | undefined) {
 /** Sócio-Torcedor: a carteirinha, o que dá para usar agora e os planos. */
 export function MembershipScreen() {
   const { layout, radius } = useTheme();
-  const navigation = useNavigation<Nav>();
   const q = useAsync(async () => {
     const [plans, membership, coupons, info] = await Promise.all([
       services.membership.getPlans(),
@@ -84,13 +80,16 @@ export function MembershipScreen() {
     <Screen title="Sócio-Torcedor" refreshing={q.refreshing} onRefresh={q.refresh}>
       {m && plan ? (
         <View style={{ paddingHorizontal: layout.gutter, paddingTop: 16 }}>
-          <Text variant="bodyL" tone="secondary">
-            {m.status === 'active' ? 'Sócio em dia' : 'Sócio com pendência'}
-          </Text>
+          <StatusLine overdue={!!m.billing?.overdue} />
           <Text variant="displayL">Nação {planShortName(plan)}</Text>
           <View style={{ marginTop: 24 }}>
             <MemberCard membership={m} plan={plan} />
           </View>
+          {m.billing?.overdue && (
+            <View style={{ marginTop: 16 }}>
+              <OverdueBlock due={m.billing.overdue} />
+            </View>
+          )}
           <View style={{ marginTop: 32 }}>
             <FactRow
               facts={[
@@ -119,7 +118,7 @@ export function MembershipScreen() {
         <View style={{ marginTop: 48 }}>
           <SectionTitle title="Pré-venda" />
           <View style={{ paddingHorizontal: layout.gutter }}>
-            <PresaleBlock {...presale} />
+            <PresaleBlock {...presale} locked={!!m?.billing?.overdue} />
           </View>
         </View>
       )}
@@ -131,32 +130,21 @@ export function MembershipScreen() {
         </View>
       )}
 
+      {m?.billing && (
+        <View style={{ marginTop: 48 }}>
+          <SectionTitle title="Mensalidade" />
+          <View style={{ paddingHorizontal: layout.gutter }}>
+            <BillingBlock billing={m.billing} />
+          </View>
+        </View>
+      )}
+
       {member && (
         <View style={{ marginTop: 48 }}>
-          <SectionTitle title="Seu plano" />
-          <ListGroup>
-            <ListItem
-              title="Meus ingressos"
-              icon="ticket-outline"
-              onPress={() => navigation.navigate('TicketWallet')}
-            />
-            <ListItem
-              title="Entrada por biometria"
-              subtitle="Cadastre o rosto uma vez e entre sem ingresso na mão"
-              icon="scan-outline"
-              onPress={() => navigation.navigate('FaceEnrollment')}
-            />
-            <ListItem
-              title="Jogos no Maracanã"
-              icon="calendar-outline"
-              onPress={() => navigation.navigate('Tabs', { screen: 'Jogos', params: { initialTab: 'calendario' } })}
-            />
-            <ListItem
-              title={`Tudo do ${planShortName(plan!)}`}
-              icon="card-outline"
-              onPress={() => navigation.navigate('MembershipPlan', { planId: plan!.id })}
-            />
-          </ListGroup>
+          <SectionTitle title={`Tudo do ${planShortName(plan!)}`} />
+          <View style={{ paddingHorizontal: layout.gutter }}>
+            <PlanDetails plan={plan!} />
+          </View>
         </View>
       )}
 

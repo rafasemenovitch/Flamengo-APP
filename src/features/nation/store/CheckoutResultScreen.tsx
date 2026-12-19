@@ -3,7 +3,7 @@ import { useNavigation } from '@react-navigation/native';
 import { useEffect, useState } from 'react';
 import { Animated, View } from 'react-native';
 
-import { Badge, Button, Screen, Text, useTheme } from '@/design-system';
+import { Button, DemoBadge, Screen, Text, useTheme } from '@/design-system';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
 import type { RootScreenProps } from '@/navigation/types';
 import { useAppState } from '@/state/AppStateProvider';
@@ -12,7 +12,7 @@ import { haptic } from '@/utils/haptics';
 
 /** Fim de qualquer fluxo de compra: SEMPRE "Compra simulada" (base: OrderConfirmation do Zuno). */
 export function CheckoutResultScreen({ route }: RootScreenProps<'CheckoutResult'>) {
-  const { orderId, total, kind } = route.params;
+  const { orderId, total, kind, paidWith } = route.params;
   const navigation = useNavigation();
   const { colors, spacing, layout } = useTheme();
   const { refreshProgress } = useAppState();
@@ -37,16 +37,16 @@ export function CheckoutResultScreen({ route }: RootScreenProps<'CheckoutResult'
           <Ionicons name="checkmark-circle" size={88} color={colors.success} />
         </Animated.View>
         <View style={{ alignItems: 'center', gap: spacing.sm }}>
-          <Badge label="Compra simulada" tone="demo" icon="flask-outline" />
+          <DemoBadge label="Compra simulada" />
           <Text variant="displayM" align="center">
-            {kind === 'tickets' ? 'Ingressos na carteira!' : 'Pedido confirmado!'}
+            {kind === 'tickets' ? 'Ingressos na carteira' : 'Pedido confirmado'}
           </Text>
         </View>
         <Text variant="displayXl" align="center">
           {formatCurrency(total)}
         </Text>
         <Text variant="bodyS" tone="tertiary" align="center">
-          Pedido {orderId} · nada foi cobrado
+          {paidWith ? `${paidWith} · ` : ''}Pedido {orderId} · nada foi cobrado
         </Text>
         <View style={{ alignSelf: 'stretch', gap: spacing.sm }}>
           {kind === 'tickets' ? (

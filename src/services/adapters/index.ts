@@ -7,6 +7,7 @@ import type { DailyGameService } from './DailyGameService';
 import type { GamificationService } from './GamificationService';
 import type { MatchesService } from './MatchesService';
 import type { MembershipService } from './MembershipService';
+import type { PaymentsService } from './PaymentsService';
 import type { AuthService, ProfileService } from './ProfileService';
 import type { StadiumService } from './StadiumService';
 import type { StoreService } from './StoreService';
@@ -19,6 +20,7 @@ export type * from './DailyGameService';
 export type * from './GamificationService';
 export type * from './MatchesService';
 export type * from './MembershipService';
+export type * from './PaymentsService';
 export type * from './ProfileService';
 export type * from './StadiumService';
 export type * from './StoreService';
@@ -38,6 +40,8 @@ export interface Services {
   seatmap: SeatMapService;
   store: StoreService;
   membership: MembershipService;
+  /** Formas de pagamento e cobranças (loja, ingressos, mensalidade). */
+  payments: PaymentsService;
   gamification: GamificationService;
   /** Jogos do dia: Quem é o Cria?. */
   dailyGame: DailyGameService;

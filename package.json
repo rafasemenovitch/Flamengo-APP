@@ -24,6 +24,7 @@
     "map:shots": "npm run map:build && tsx map/tools/shots.ts",
     "cria:data": "tsx tools/cria/wikipedia.ts && tsx tools/cria/build.ts && tsx tools/cria/schedule.ts",
     "cria:agenda": "tsx tools/cria/schedule.ts",
+    "loja:data": "tsx tools/loja/fetch.ts && tsx tools/loja/build.ts",
     "map:onboarding": "npm run map:build && tsx map/tools/shots.ts onboarding",
     "seat:data": "tsx seatmap/tools/build-spec.ts",
     "seat:report": "esbuild seatmap/dev/report.ts seatmap/dev/main.ts --bundle --minify --target=es2020 --outdir=seatmap/dev/build --log-level=warning",
@@ -90,6 +91,9 @@
   },
   "jest": {
     "preset": "jest-expo",
+    "setupFiles": [
+      "./jest.setup.ts"
+    ],
     "testMatch": [
       "**/__tests__/**/*.test.ts?(x)"
     ],

@@ -27,6 +27,10 @@ import { CheckoutResultScreen } from '@/features/nation/store/CheckoutResultScre
 import { CommunityScreen } from '@/features/nation/CommunityScreen';
 import { GamificationScreen } from '@/features/nation/gamification/GamificationScreen';
 import { MembershipPlanScreen } from '@/features/nation/MembershipPlanScreen';
+import { AddCardScreen } from '@/features/payments/AddCardScreen';
+import { StoreCheckoutScreen } from '@/features/nation/store/StoreCheckoutScreen';
+import { PayDuesScreen } from '@/features/payments/PayDuesScreen';
+import { PaymentMethodsScreen } from '@/features/payments/PaymentMethodsScreen';
 import { MembershipScreen } from '@/features/nation/MembershipScreen';
 import { PassportScreen } from '@/features/nation/gamification/PassportScreen';
 import { ProductScreen } from '@/features/nation/store/ProductScreen';
@@ -121,6 +125,10 @@ export function RootNavigator() {
         />
         <Stack.Screen name="Membership" component={MembershipScreen} />
         <Stack.Screen name="MembershipPlan" component={MembershipPlanScreen} />
+        <Stack.Screen name="PaymentMethods" component={PaymentMethodsScreen} />
+        <Stack.Screen name="AddCard" component={AddCardScreen} />
+        <Stack.Screen name="PayDues" component={PayDuesScreen} />
+        <Stack.Screen name="StoreCheckout" component={StoreCheckoutScreen} />
         <Stack.Screen
           name="Gamification"
           component={GamificationScreen}

@@ -110,3 +110,10 @@ export function pad2(n: number) {
 export function shiftTime(iso: string, minutes: number) {
   return formatTime(new Date(new Date(iso).getTime() + minutes * 60_000).toISOString());
 }
+
+const MONTH_NAMES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+/** "2026-12-05" → "5 de dezembro". */
+export function formatDayMonth(isoDate: string) {
+  const [, m, d] = isoDate.split('-');
+  return `${Number(d)} de ${MONTH_NAMES[Number(m) - 1]}`;
+}

@@ -32,6 +32,7 @@ export function createLiveServices(): Services {
     stadium: notImplemented('stadium'),
     store: notImplemented('store'),
     membership: notImplemented('membership'),
+    payments: notImplemented('payments'),
     gamification: notImplemented('gamification'),
     assistant: notImplemented('assistant'),
     auth: notImplemented('auth'),

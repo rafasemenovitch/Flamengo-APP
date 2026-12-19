@@ -10,7 +10,7 @@ import { services } from '@/services';
 import { formatCurrency } from '@/utils/format';
 import { haptic } from '@/utils/haptics';
 import { MemberCard, PlanCardArt, planShortName } from './MemberCard';
-import { FactRow } from './MembershipParts';
+import { FactRow, PlanDetails } from './MembershipParts';
 
 /**
  * Um plano por inteiro: o cartão, para quem é, o preço, os três números e cada benefício
@@ -86,22 +86,7 @@ export function MembershipPlanScreen() {
           <Text variant="sectionTitle" accessibilityRole="header" style={{ marginBottom: 8 }}>
             O que vem no plano
           </Text>
-          {plan.details.map((d, i) => (
-            <View
-              key={d.title}
-              style={{
-                paddingVertical: 18,
-                gap: 4,
-                borderTopWidth: i ? 1 : 0,
-                borderColor: colors.lineHairline,
-              }}
-            >
-              <Text variant="titleM">{d.title}</Text>
-              <Text variant="bodyM" tone="secondary">
-                {d.text}
-              </Text>
-            </View>
-          ))}
+          <PlanDetails plan={plan} />
         </View>
         <View style={{ height: 140 }} />
       </Screen>

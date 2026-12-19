@@ -6,6 +6,7 @@ import { createMockFlaTVService, createMockNewsService, createMockRecommendation
 import { createLocalDailyGameService } from './dailyGame';
 import { createMockGamificationService } from './gamification';
 import { createMockMatchesService } from './matches';
+import { createMockPaymentsService } from './payments';
 import { createMockAuthService, createMockProfileService } from './profile';
 import { withAccountProfile } from '@/services/supabase/profiles';
 import { createDemoSeatMapService } from '@/services/seatmap/DemoSeatMapAdapter';
@@ -27,7 +28,8 @@ export function createMockServices(): Services {
   const tickets = createMockTicketsService();
   const stadium = createMockStadiumService();
   const store = createMockStoreService();
-  const membership = createMockMembershipService();
+  const payments = createMockPaymentsService();
+  const membership = createMockMembershipService(payments);
   const gamification = createMockGamificationService();
   const profile = withAccountProfile(createMockProfileService());
   return {
@@ -39,6 +41,7 @@ export function createMockServices(): Services {
     stadium,
     store,
     membership,
+    payments,
     gamification,
     dailyGame: createLocalDailyGameService(),
     assistant: createMockAssistantService({
