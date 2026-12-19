@@ -56,7 +56,6 @@ export type RootStackParamList = {
   Trail: { tab?: 'trilha' | 'ganhar' | 'extrato' } | undefined;
   Rankings: undefined;
   Passport: undefined;
-  Community: undefined;
   DailyQuiz: undefined;
   /** Quem é o Cria?. Os parâmetros servem só para prévias (prints de layout). */
   Cria: { secreto?: string; palpites?: string } | undefined;

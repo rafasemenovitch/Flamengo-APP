@@ -454,8 +454,7 @@ function HowToEarn() {
         </View>
       ))}
       <Text variant="bodyS" tone="tertiary" style={{ paddingHorizontal: layout.gutter }}>
-        Grupos da torcida e caravanas não dão pontos: são para a torcida se organizar. Os pontos zeram todo 1º
-        de janeiro; cupons resgatados valem até a data de cada um.
+        Os pontos zeram todo 1º de janeiro; cupons resgatados valem até a data de cada um.
       </Text>
     </View>
   );

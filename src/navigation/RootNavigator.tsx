@@ -24,7 +24,6 @@ import { PlayerProfileScreen } from '@/features/matches/PlayerProfileScreen';
 import { StandingsScreen } from '@/features/matches/StandingsScreen';
 import { CartScreen } from '@/features/nation/store/CartScreen';
 import { CheckoutResultScreen } from '@/features/nation/store/CheckoutResultScreen';
-import { CommunityScreen } from '@/features/nation/CommunityScreen';
 import { GamificationScreen } from '@/features/nation/gamification/GamificationScreen';
 import { MembershipPlanScreen } from '@/features/nation/MembershipPlanScreen';
 import { AddCardScreen } from '@/features/payments/AddCardScreen';
@@ -137,7 +136,6 @@ export function RootNavigator() {
         <Stack.Screen name="Trail" component={TrailScreen} />
         <Stack.Screen name="Rankings" component={RankingsScreen} />
         <Stack.Screen name="Passport" component={PassportScreen} />
-        <Stack.Screen name="Community" component={CommunityScreen} />
         <Stack.Screen name="Bolao" component={BolaoScreen} />
         <Stack.Screen name="BolaoGuess" component={BolaoGuessScreen} />
         <Stack.Screen name="BolaoPool" component={BolaoPoolScreen} />

@@ -6,7 +6,7 @@ import { Button, Monogram, Screen, SectionTitle, Skeleton, TabHeader, Text, useT
 import { closesIn } from '@/features/bolao/BolaoParts';
 import { PollCard } from '@/features/shared/Engagement';
 import { StreakCount } from '@/features/shared/Flame';
-import { CaravanRow, GroupRow } from './CommunityScreen';
+import { PriceLine, ProductPhoto } from './store/StoreParts';
 import { DailyGames } from './DailyGames';
 import { useAsync } from '@/hooks/useAsync';
 import { services } from '@/services';
@@ -154,14 +154,60 @@ function BolaoEntry() {
   );
 }
 
-/** Nação: a comunidade (pontos, pé quente, jogos do dia, bolões, grupos e caravanas, enquetes). */
+/**
+ * Convite para a loja, no desenho do "Jogue com a Nação" da Home, mais curto: o manto do ano com
+ * o preço da Loja Oficial e a foto num quadro branco.
+ */
+function StoreInvite() {
+  const navigation = useNavigation();
+  const { colors, layout, radius } = useTheme();
+  const q = useAsync(() => services.store.getProducts('mantos'));
+  const manto = q.data?.[0];
+  return (
+    <Pressable
+      onPress={() => navigation.navigate('Store')}
+      accessibilityRole="button"
+      accessibilityLabel={manto ? `Loja Oficial: ${manto.name}. Ir para a loja` : 'Ir para a loja'}
+      style={({ pressed }) => ({
+        marginHorizontal: layout.gutter,
+        backgroundColor: colors.bgRaised,
+        borderRadius: radius.l,
+        padding: 20,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 16,
+        overflow: 'hidden',
+        opacity: pressed ? 0.85 : 1,
+      })}
+    >
+      <Monogram width={140} opacity={0.08} style={{ position: 'absolute', left: -30, bottom: -36 }} />
+      <View style={{ flex: 1, gap: 10 }}>
+        <Text variant="displayM">Loja Oficial</Text>
+        {manto ? (
+          <View style={{ gap: 2 }}>
+            <Text variant="bodyS" tone="secondary" numberOfLines={1}>
+              {manto.name.replace(/^Manto Flamengo /, 'Manto ')}
+            </Text>
+            <PriceLine product={manto} />
+          </View>
+        ) : null}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Text variant="labelButton" tone="brand">
+            Ir para a loja
+          </Text>
+          <Ionicons name="arrow-forward" size={18} color={colors.accentText} />
+        </View>
+      </View>
+      {manto ? <ProductPhoto product={manto} size={104} style={{ width: 104 }} /> : null}
+    </Pressable>
+  );
+}
+
+/** Nação: a comunidade (pontos, pé quente, jogos do dia, bolões, enquetes) e o convite para a loja. */
 export function NationScreen() {
   const navigation = useNavigation();
   const { colors, layout, radius } = useTheme();
   const { progress } = useAppState();
-  const groups = useAsync(() => services.gamification.getCommunityGroups());
-  const myGroups = groups.data?.filter((g) => g.joined) ?? [];
-  const caravan = groups.data?.find((g) => g.caravan && !g.joined);
   const toNext = progress?.nextLevel
     ? (progress.points - progress.level.minPoints) / (progress.nextLevel.minPoints - progress.level.minPoints)
     : 1;
@@ -276,32 +322,15 @@ export function NationScreen() {
         <BolaoEntry />
       </View>
 
-      {/* Comunidade: logo depois dos bolões, é o coração da Nação. */}
-      <View style={{ marginTop: 48 }}>
-        <SectionTitle
-          title="Grupos da torcida"
-          action="Ver todos"
-          onAction={() => navigation.navigate('Community')}
-        />
-        {groups.loading ? (
-          <View style={{ paddingHorizontal: layout.gutter }}>
-            <Skeleton height={160} radius={8} />
-          </View>
-        ) : (
-          <View style={{ borderTopWidth: 1, borderColor: colors.lineHairline }}>
-            {myGroups.map((g) => (
-              <GroupRow key={g.id} group={g} onPress={() => navigation.navigate('Community')} />
-            ))}
-            {caravan && <CaravanRow group={caravan} />}
-          </View>
-        )}
-      </View>
-
       <View style={{ marginTop: 48 }}>
         <SectionTitle title="Enquetes da torcida" />
         <View style={{ paddingHorizontal: layout.gutter }}>
           <PollCard />
         </View>
+      </View>
+
+      <View style={{ marginTop: 48 }}>
+        <StoreInvite />
       </View>
     </Screen>
   );

@@ -1,5 +1,4 @@
 import type {
-  CommunityGroup,
   FanLevel,
   FanProgress,
   Medal,
@@ -40,6 +39,4 @@ export interface GamificationService {
   getDailyQuiz(): Promise<Quiz>;
   answerQuiz(quizId: string, optionId: string): Promise<Quiz>;
   getPassport(): Promise<PassportStamp[]>;
-  getCommunityGroups(): Promise<CommunityGroup[]>;
-  toggleGroup(groupId: string): Promise<CommunityGroup>;
 }

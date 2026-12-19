@@ -1,6 +1,5 @@
 import { demoDate } from '@/data/demo/clock';
 import {
-  COMMUNITY_GROUPS,
   DAILY_POLL,
   LUCKY_FRIENDS,
   MEDALS,
@@ -21,7 +20,7 @@ import {
   TRAIL_REWARDS,
 } from '@/data/demo/season';
 import type { GamificationService } from '@/services/adapters';
-import type { CommunityGroup, PointsEntry, Poll, Prediction, Quiz, TrailReward } from '@/types/gamification';
+import type { PointsEntry, Poll, Prediction, Quiz, TrailReward } from '@/types/gamification';
 import { bolaoExactScores, bolaoSeasonPoints } from './bolao';
 import { TROPHY_GOALS } from '@/data/trophies';
 import { resolveTrophyRoom } from '@/utils/trophies';
@@ -83,7 +82,6 @@ const polls = new Map<string, Poll>([
   [MOTM_POLL.id, structuredCloneSafe(MOTM_POLL)],
 ]);
 const quizAnswers = new Map<string, Quiz['answered']>();
-const groups: CommunityGroup[] = structuredCloneSafe(COMMUNITY_GROUPS);
 
 function levelFor(p: number) {
   let idx = 0;
@@ -243,13 +241,5 @@ export function createMockGamificationService(): GamificationService {
       return delay(publicQuiz(quizId), 300);
     },
     getPassport: async () => delay(PASSPORT),
-    getCommunityGroups: async () => delay(groups),
-    async toggleGroup(groupId) {
-      const g = groups.find((x) => x.id === groupId);
-      if (!g) throw new NotFoundError('Grupo', groupId);
-      g.joined = !g.joined;
-      g.members += g.joined ? 1 : -1;
-      return delay(g, 200);
-    },
   };
 }

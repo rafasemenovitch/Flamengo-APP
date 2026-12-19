@@ -146,20 +146,3 @@ export interface PassportStamp {
   opponent: string;
 }
 
-export interface CommunityGroup {
-  id: string;
-  name: string;
-  region: string;
-  members: number;
-  description: string;
-  joined: boolean;
-  nextMeetup?: string;
-  /** Grupo reconhecido pelo clube (consulados, embaixadas). */
-  verified?: boolean;
-  /** Grupo fechado entre amigos. */
-  private?: boolean;
-  /** Quem publica os avisos da comunidade (os demais acompanham). */
-  host?: string;
-  /** Caravana organizada pelo grupo para um jogo. */
-  caravan?: { match: string; departure: string; date: string; seatsLeft: number; price: number };
-}

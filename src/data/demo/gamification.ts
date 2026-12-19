@@ -1,4 +1,4 @@
-import type { CommunityGroup, Medal, PassportStamp, Poll, PredictionPool } from '@/types/gamification';
+import type { Medal, PassportStamp, Poll, PredictionPool } from '@/types/gamification';
 import { TROPHY_GOALS } from '@/data/trophies';
 import { demoDate } from './clock';
 
@@ -405,69 +405,3 @@ export const PASSPORT: PassportStamp[] = [
   },
 ];
 
-export const COMMUNITY_GROUPS: CommunityGroup[] = [
-  {
-    id: 'g1',
-    host: 'Carlos Eduardo',
-    name: 'Nação Zona Norte',
-    region: 'Rio de Janeiro — RJ',
-    members: 18_240,
-    description: 'Encontros antes dos jogos e caravanas para o Maracanã.',
-    joined: true,
-    nextMeetup: demoDate(2, '18:00'),
-  },
-  {
-    id: 'g4',
-    host: 'Fernanda Lima',
-    name: 'Paulistas Rubro-Negros',
-    region: 'São Paulo — SP',
-    members: 15_300,
-    description: 'Para quem torce longe do Rio. Caravanas de ônibus para o Maracanã e jogos em SP.',
-    joined: false,
-    verified: true,
-    caravan: {
-      match: 'Flamengo × Palmeiras',
-      departure: 'Metrô Tietê',
-      date: demoDate(0, '06:00'),
-      seatsLeft: 14,
-      price: 189,
-    },
-  },
-  {
-    id: 'g3',
-    host: 'Juliana Prado',
-    name: 'Nação Nordeste',
-    region: 'Recife, Fortaleza e Salvador',
-    members: 24_900,
-    description: 'Telões e encontros em bares parceiros.',
-    joined: false,
-    verified: true,
-    nextMeetup: demoDate(2, '20:30'),
-  },
-  {
-    id: 'g2',
-    host: 'Marcelo Tavares',
-    name: 'Rubro-Negros de Niterói',
-    region: 'Niterói — RJ',
-    members: 6_120,
-    description: 'Ônibus fretado em dias de jogo.',
-    joined: false,
-    caravan: {
-      match: 'Flamengo × Palmeiras',
-      departure: 'Praça Araribóia',
-      date: demoDate(0, '15:00'),
-      seatsLeft: 6,
-      price: 35,
-    },
-  },
-  {
-    id: 'g5',
-    host: 'Rodrigo Mattos',
-    name: 'Nação pelo Mundo',
-    region: 'Exterior',
-    members: 9_870,
-    description: 'Torcedores fora do Brasil. Transmissões e encontros em mais de 40 cidades.',
-    joined: false,
-    verified: true,
-  },
-];

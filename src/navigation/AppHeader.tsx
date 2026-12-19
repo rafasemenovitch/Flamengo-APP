@@ -1,27 +1,25 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
-import { Image, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { brandAssets } from '@assets/brand';
-import { ClubCrest, Text, useTheme } from '@/design-system';
+import { Monogram, useTheme } from '@/design-system';
 import { useAppState } from '@/state/AppStateProvider';
 
 const HEADER_HEIGHT = 52;
-/** Proporção do logo horizontal recortado (1200 × 170). */
-const WORDMARK_RATIO = 1200 / 170;
+/** Monograma CRF no centro: um pouco maior que o ícone de configurações (24). */
+const MARK_WIDTH = 34;
 
 /**
- * Cabeçalho FIXO das abas principais: logo "Flamengo App" à esquerda e o sino
- * de notificações (ponto vermelho quando há novidade) à direita.
+ * Cabeçalho FIXO das abas principais: o monograma CRF vermelho no centro e as configurações
+ * (ponto vermelho quando há novidade) à direita. Um espaço do mesmo tamanho à esquerda mantém
+ * o monograma no centro da tela.
  */
 export function AppHeader() {
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
-  const { colors, layout, scheme } = useTheme();
-  const wordmark = scheme === 'light' ? brandAssets.wordmarkDark : brandAssets.wordmark;
+  const { colors } = useTheme();
   const { unreadNotifications } = useAppState();
-  const logoHeight = 22;
 
   return (
     <View
@@ -37,23 +35,12 @@ export function AppHeader() {
           height: HEADER_HEIGHT,
           flexDirection: 'row',
           alignItems: 'center',
-          paddingLeft: layout.gutter,
-          paddingRight: 8,
+          paddingHorizontal: 8,
         }}
       >
-        <View style={{ flex: 1 }} accessible accessibilityRole="header" accessibilityLabel="Flamengo App">
-          {wordmark ? (
-            <Image
-              source={wordmark}
-              style={{ height: logoHeight, width: logoHeight * WORDMARK_RATIO }}
-              resizeMode="contain"
-            />
-          ) : (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <ClubCrest size={24} />
-              <Text variant="titleM">Flamengo App</Text>
-            </View>
-          )}
+        <View style={{ width: 44 }} />
+        <View style={{ flex: 1, alignItems: 'center' }} accessible accessibilityRole="header" accessibilityLabel="Flamengo">
+          <Monogram color="red" width={MARK_WIDTH} />
         </View>
         <Pressable
           onPress={() => navigation.navigate('Settings')}
